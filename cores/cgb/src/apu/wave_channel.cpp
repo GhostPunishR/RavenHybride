@@ -37,7 +37,7 @@ void WaveChannel::write(std::uint16_t address, std::uint8_t value, unsigned next
     case 0xff1d: frequency_ = (frequency_ & 0x700u) | value; break;
     case 0xff1e: {
         frequency_ = (frequency_ & 0xffu) | ((value & 7u) << 8u);
-        if (length_.set_enabled((value & 0x40u) != 0, next_step)) active_ = false;
+        if (length_.set_enabled((value & 0x40u) != 0, next_step) && (value & 0x80u) == 0) active_ = false;
         if ((value & 0x80u) != 0) trigger(next_step);
         break;
     }

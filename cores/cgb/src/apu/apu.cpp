@@ -12,16 +12,18 @@ std::uint8_t Apu::read(std::uint16_t address) const noexcept {
     if (address >= 0xff10 && address <= 0xff14) return pulse1_.read(pulse_register(address, 0xff10));
     if (address >= 0xff16 && address <= 0xff19) return pulse2_.read(pulse_register(address, 0xff15));
     if ((address >= 0xff1a && address <= 0xff1e) || WaveChannel::ram_address(address)) return wave_.read(address);
+    if (address >= 0xff20 && address <= 0xff23) return noise_.read(address);
     switch (address) {
     case 0xff24: return nr50_;
     case 0xff25: return nr51_;
     case 0xff26: return static_cast<std::uint8_t>(0x70u | (powered_ ? 0x80u : 0u) |
                                                 (pulse1_.active() ? 1u : 0u) |
                                                 (pulse2_.active() ? 2u : 0u) |
-                                                (wave_.active() ? 4u : 0u));
+                                                (wave_.active() ? 4u : 0u) |
+                                                (noise_.active() ? 8u : 0u));
     case 0xff76: return static_cast<std::uint8_t>(pulse1_.output() | (pulse2_.output() << 4u));
-    case 0xff77: return wave_.output();
-    default: return 0xff; // FF15 est inutilisé.
+    case 0xff77: return static_cast<std::uint8_t>(wave_.output() | (noise_.output() << 4u));
+    default: return 0xff; // FF15 et FF1F sont inutilisés.
     }
 }
 
@@ -52,10 +54,14 @@ void Apu::write(std::uint16_t address, std::uint8_t value, bool divider_high) no
         wave_.write(address, value, next_step_);
         return;
     }
+    if (address >= 0xff20 && address <= 0xff23) {
+        noise_.write(address, value, next_step_);
+        return;
+    }
     switch (address) {
     case 0xff24: nr50_ = value; break;
     case 0xff25: nr51_ = value; break;
-    default: break; // FF15 inutilisé, PCM12 et PCM34 en lecture seule.
+    default: break; // FF15/FF1F inutilisés, PCM12 et PCM34 en lecture seule.
     }
 }
 
@@ -63,6 +69,7 @@ void Apu::power_down() noexcept {
     pulse1_ = PulseChannel{true};
     pulse2_ = PulseChannel{false};
     wave_.reset();
+    noise_ = NoiseChannel{};
     nr50_ = nr51_ = 0;
     next_step_ = 0;
     powered_ = skip_edge_ = false;
@@ -73,6 +80,7 @@ void Apu::tick(unsigned dots) noexcept {
     pulse1_.tick(dots);
     pulse2_.tick(dots);
     wave_.tick(dots);
+    noise_.tick(dots);
 }
 
 void Apu::clock_divider_falling_edge() noexcept {
@@ -85,11 +93,13 @@ void Apu::clock_divider_falling_edge() noexcept {
         pulse1_.clock_length();
         pulse2_.clock_length();
         wave_.clock_length();
+        noise_.clock_length();
     }
     if (next_step_ == 2 || next_step_ == 6) pulse1_.clock_sweep();
     if (next_step_ == 7) {
         pulse1_.clock_envelope();
         pulse2_.clock_envelope();
+        noise_.clock_envelope();
     }
     next_step_ = (next_step_ + 1u) & 7u;
 }

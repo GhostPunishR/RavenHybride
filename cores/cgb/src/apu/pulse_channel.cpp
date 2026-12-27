@@ -39,7 +39,7 @@ void PulseChannel::write(Register reg, std::uint8_t value, unsigned next_step) n
         break;
     case Register::control: {
         frequency_ = (frequency_ & 0xffu) | ((value & 7u) << 8u);
-        if (length_.set_enabled((value & 0x40u) != 0, next_step)) active_ = false;
+        if (length_.set_enabled((value & 0x40u) != 0, next_step) && (value & 0x80u) == 0) active_ = false;
         if ((value & 0x80u) != 0) trigger(next_step);
         break;
     }

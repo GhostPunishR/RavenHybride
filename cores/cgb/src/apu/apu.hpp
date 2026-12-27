@@ -1,5 +1,6 @@
 #pragma once
 
+#include "apu/noise_channel.hpp"
 #include "apu/pulse_channel.hpp"
 #include "apu/wave_channel.hpp"
 
@@ -8,8 +9,7 @@ namespace ravenhybride::cgb {
 class Apu {
 public:
     [[nodiscard]] static constexpr bool handles(std::uint16_t address) noexcept {
-        return (address >= 0xff10 && address <= 0xff1e) ||
-               (address >= 0xff24 && address <= 0xff26) ||
+        return (address >= 0xff10 && address <= 0xff26) ||
                WaveChannel::ram_address(address) || address == 0xff76 || address == 0xff77;
     }
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
@@ -22,6 +22,7 @@ private:
 
     PulseChannel pulse1_{true}, pulse2_{false};
     WaveChannel wave_{};
+    NoiseChannel noise_{};
     std::uint8_t nr50_{}, nr51_{};
     unsigned next_step_{};
     bool powered_{}, skip_edge_{};

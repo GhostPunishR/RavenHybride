@@ -126,6 +126,18 @@ void period_and_retrigger() {
     }
 }
 
+void simultaneous_length_retrigger() {
+    auto apu = tone(0xa0);
+    apu.tick(12);
+    write(apu, 0xff11, 0x3f); // Longueur 1, prochain duty bas.
+    apu.clock_divider_falling_edge();
+    write(apu, 0xff14, 0xc7);
+    apu.tick(7);
+    check(apu.read(0xff76) == 10, "Trigger et expiration : pas courant conservé");
+    apu.tick(1);
+    check(apu.read(0xff76) == 0, "Délai de retrigger Pulse, pas de nouveau départ");
+}
+
 void sweep_and_length() {
     auto apu = tone(0xf0);
     write(apu, 0xff10, 0x01);
@@ -287,6 +299,7 @@ int main() {
     power_and_masks();
     pulse_and_envelope();
     period_and_retrigger();
+    simultaneous_length_retrigger();
     sweep_and_length();
     two_pulses();
     for (const bool second : {false, true}) {

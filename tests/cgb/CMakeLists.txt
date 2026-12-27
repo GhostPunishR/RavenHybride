@@ -53,3 +53,7 @@ add_test(NAME cgb_apu COMMAND cgb_apu_test)
 add_executable(cgb_wave_test wave_test.cpp)
 target_link_libraries(cgb_wave_test PRIVATE raven_cgb)
 add_test(NAME cgb_wave COMMAND cgb_wave_test)
+
+add_executable(cgb_noise_test noise_test.cpp)
+target_link_libraries(cgb_noise_test PRIVATE raven_cgb)
+add_test(NAME cgb_noise COMMAND cgb_noise_test)
