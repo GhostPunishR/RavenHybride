@@ -12,7 +12,8 @@ L'architecture cible combine C++26, Rust aux frontières justifiées, exécution
 
 - [ ] Choisir et épingler les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification. Vérifier C++26 et les fonctionnalités utiles sur les chaînes cibles.
 - [ ] Construire une petite preuve C++26 et un échange C++/Rust via ABI C. Pas de framework d'émulation à ce stade.
-- [ ] Définir les conditions de licence et d'attribution avant la première reprise de code de RavenCore. Repérer uniquement les composants utiles à la phase suivante, sans migration massive.
+- [x] Adopter la licence GNU AGPL v3 et ajouter le texte intégral au dépôt.
+- [ ] Vérifier les droits et attributions des composants avant leur première reprise de RavenCore. Repérer uniquement les composants utiles à la phase suivante, sans migration massive.
 - [ ] Valider les premiers builds Windows, Linux, macOS et Android ARM64. Prioriser ARM64 et x86-64 là où ils correspondent aux plateformes.
 - [ ] Définir les règles de portabilité, les builds de test et la vérification des tirets longs dans les nouveaux textes.
 - [ ] Laisser les fonctionnalités C++26 non prises en charge désactivées ou isolées, et documenter les alternatives strictement nécessaires.
@@ -91,7 +92,7 @@ Sortie : comparaison logiciel/GPU sur des captures et états de référence, mes
 - [ ] Valider les formats de sauvegarde et d'état, les reprises, l'audio, les entrées, la vidéo et les erreurs sur chaque plateforme déclarée.
 - [ ] Introduire les profils Précision, Équilibré et Performance seulement si les backends correspondants existent et ont passé les tests appropriés.
 - [ ] Automatiser les builds de livraison et documenter les limites, la matrice de compatibilité, les benchmarks et les changements de format.
-- [ ] Choisir explicitement la licence avant distribution et vérifier les obligations des dépendances et outils.
+- [ ] Vérifier la conformité à la licence GNU AGPL v3, les mentions d'attribution et les obligations des dépendances et outils avant distribution.
 
 Sortie : version publiable avec les fonctionnalités réellement testées. Ne pas annoncer une console ou un profil qui n'est pas prêt.
 
@@ -102,4 +103,4 @@ Sortie : version publiable avec les fonctionnalités réellement testées. Ne pa
 - Avant chaque implémentation matérielle, examiner les composants correspondants de RavenCore lorsque cela peut éviter du travail inutile. Reprendre uniquement le nécessaire, adapter et valider à nouveau. Le nouveau runtime, le JIT et les interfaces hybrides restent conçus pour RavenHybride.
 - Une phase peut être divisée en plusieurs commits vérifiables. Pas de génération massive, ni de remplacement du modèle de référence par un backend non validé.
 - Aucun gain de FPS, de compatibilité ou de prise en charge C++26 n'est promis sans tests.
-- La phase 0 est la prochaine étape. Toutes les cases restent non cochées tant que leur preuve n'est pas disponible.
+- La phase 0 est la prochaine étape. Chaque case reste non cochée tant que sa preuve n'est pas disponible.
