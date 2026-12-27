@@ -182,3 +182,28 @@ Sources publiques : [Pixel FIFO](https://gbdev.io/pandocs/pixel_fifo.html), [Ren
 Tests synthétiques cgb_obj_fifo : captures séparées des deux plans, durée du fetch et reprise, alignement d'objets sur la même tuile, fusion avec transparence et priorité OAM en ordre X inversé, extension et vidage du ring, reset par ligne, changement de SCX en cours de ligne et HBlank dynamique. Les dix suites précédentes sont conservées, notamment la matrice des priorités, le clipping 8x8/8x16, le timing des OBJ masqués en CGB et les transferts HDMA. Les onze suites passent avec GCC 14.2.0 C++26 et avertissements stricts, également avec ASan et UBSan (detect_leaks=0). CMake absent localement ; compilation directe des exécutables avec g++. Aucun défaut bloquant en revue indépendante. CI multiplateforme à confirmer.
 
 Prochaine tranche : consolider le PPU avec des cas de timing et d'arbitrage supplémentaires, utiliser des tests matériels ou ROM de validation autorisées sans les versionner, puis commencer l'APU de référence. Le PPU ne doit pas être présenté comme matériellement validé tant que ces preuves manquent.
+
+
+## Consolidation CPU, PPU et DMA (phase 2)
+
+La [CI 52106349028](https://github.com/GhostPunishR/RavenHybride/actions/runs/52106349028) de la tranche OBJ est verte sur Linux, Windows, macOS ARM64 et Android ARM64 (compilation uniquement sur Android).
+
+Le test cgb_integration exécute un programme original SM83 qui arme un HDMA au mode 2, active les IRQ STAT mode 0 et VBlank, puis alterne HALT et JR. Avec SCX=1, le premier HBlank est observé par le CPU après 256 dots en vitesse normale et 254 en double vitesse. Dans le modèle courant, le bloc HDMA est armé avant le réveil HALT puis copié avant l'entrée dans l'ISR STAT (IME, SP et PC inchangés à la fin du transfert). Le test vérifie les 144 traitements STAT, un traitement VBlank, le retour de la pile, une trame achevée et les 23040 pixels RGB555 (première ligne avant HDMA, suivantes après). Un scénario indépendant éteint le LCD pendant le mode 3, vérifie la remise à blanc, l'absence de front STAT parasite à l'extinction et le redémarrage des FIFO et du rendu. Ces assertions verrouillent le comportement de référence actuel ; elles ne constituent pas une mesure du timing matériel.
+
+### Sonde ROM locale
+
+L'outil `tools/cgb/rom_probe.cpp` charge uniquement des images de cartouche sans MBC de 32768 octets (type et taille déclarés 00/00). Aucun fichier ROM n'est livré. La sonde réutilise le CPU et le bus de référence sans modifier les timings et exécute au maximum le nombre demandé d'appels à step (1 à 100000000). Le départ est synthétique : PC=0100, autres registres CPU à zéro, pas de BIOS ni d'état post-boot validé. Pas de serial, MBC, SRAM, APU ni mode DMG complet à cette étape.
+
+```sh
+cmake -S . -B build -DBUILD_TESTING=ON -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=OFF
+cmake --build build --target cgb_rom_probe
+build/tools/cgb/cgb_rom_probe /chemin/vers/test.gb 1000000
+```
+
+Pour un générateur multiconfiguration, sélectionner la configuration au build puis utiliser le chemin de l'exécutable correspondant. Le résultat affiche le statut, le nombre d'appels terminés, les dots, les trames, les registres SM83 et LY/STAT/IF/IE, ainsi qu'une empreinte FNV-1a 64 bits des pixels RGB555 (octet bas puis octet haut). Le statut budget_reached ou stopped est une observation, pas un verdict de réussite du test ; error ou une entrée refusée donne un code de sortie non nul. HALT continue de faire avancer le matériel ; STOP sans progression arrête la sonde.
+
+Pour une validation externe reproductible, conserver hors dépôt la ROM autorisée, sa source et révision, son SHA-256, le commit RavenHybride, la révision CGB visée, le budget et la sortie. Comparer un résultat uniquement au protocole de la suite et aux conditions initiales qu'elle exige. Par exemple, [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite) utilise notamment une signature dans B/C/D/E/H/L et un point de contrôle LD B,B ; la sonde n'intercepte pas encore ce point de contrôle ni les transferts série. Les tests qui dépendent de ces fonctionnalités ou des états post-boot ne peuvent pas être déclarés réussis par cette sonde.
+
+Preuves locales : douze suites CGB exécutées avec GCC 14.2.0, `-std=c++2c -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror`, puis avec `-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer` et les mêmes avertissements (`ASAN_OPTIONS=detect_leaks=0`). Sonde vérifiée avec des ROM synthétiques temporaires : boucle JR (10 appels, 120 dots, sorties identiques sur deux exécutions), STOP sans réveil, opcode invalide, tailles incorrectes, en-têtes non pris en charge et budgets invalides. La boucle a aussi été vérifiée sous sanitizers. CMake absent localement : exécution directe avec g++, CI de cette tranche à confirmer. Revue indépendante sans défaut bloquant ; les assertions IME, SP et PC ont été renforcées à la suite de la revue. Aucune ROM publique externe ni machine physique testée. Aucun changement de comportement du moteur dans cette tranche.
+
+Prochaine tranche : commencer l'APU de référence CGB avec des preuves synthétiques ciblées. Les mesures externes du PPU et les limitations du démarrage, de la cartouche et du port série restent ouvertes.

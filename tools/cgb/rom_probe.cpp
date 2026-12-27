@@ -1,0 +1,87 @@
+#include "cpu/cpu.hpp"
+
+#include <array>
+#include <charconv>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <fstream>
+#include <iostream>
+#include <string_view>
+#include <system_error>
+
+using namespace ravenhybride::cgb;
+
+namespace {
+using Rom = std::array<std::uint8_t, Bus::rom_size>;
+
+bool read_rom(const char* path, Rom& rom) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(rom.data()), static_cast<std::streamsize>(rom.size())) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
+    return rom[0x147] == 0 && rom[0x148] == 0;
+}
+
+std::uint64_t framebuffer_hash(const Bus& bus) {
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const auto pixel : bus.framebuffer()) {
+        hash = (hash ^ (pixel & 0xffu)) * 1099511628211ull;
+        hash = (hash ^ (pixel >> 8u)) * 1099511628211ull;
+    }
+    return hash;
+}
+
+void report(const Cpu& cpu, const Bus& bus, std::uint64_t steps, std::string_view status) {
+    const auto& s = cpu.state();
+    std::cout << "status=" << status << "\nsteps=" << steps << "\ndots=" << bus.dots()
+              << "\nframes=" << bus.frames() << "\n" << std::hex
+              << "pc=0x" << s.pc << " sp=0x" << s.sp
+              << " a=0x" << unsigned(s.a) << " f=0x" << unsigned(s.f)
+              << " b=0x" << unsigned(s.b) << " c=0x" << unsigned(s.c)
+              << " d=0x" << unsigned(s.d) << " e=0x" << unsigned(s.e)
+              << " h=0x" << unsigned(s.h) << " l=0x" << unsigned(s.l)
+              << "\nly=0x" << unsigned(bus.peek(0xff44)) << " stat=0x" << unsigned(bus.peek(0xff41))
+              << " if=0x" << unsigned(bus.peek(0xff0f)) << " ie=0x" << unsigned(bus.peek(0xffff))
+              << "\nframebuffer_fnv1a64=0x" << framebuffer_hash(bus) << '\n';
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "Usage: cgb_rom_probe <ROM sans MBC de 32 Kio> <1..100000000 steps>\n";
+        return EXIT_FAILURE;
+    }
+    std::uint64_t budget{};
+    const std::string_view arg(argv[2]);
+    const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), budget);
+    if (parsed.ec != std::errc{} || parsed.ptr != arg.data() + arg.size() || budget == 0 || budget > 100000000) {
+        std::cerr << "Budget invalide\n";
+        return EXIT_FAILURE;
+    }
+    Rom rom{};
+    if (!read_rom(argv[1], rom)) {
+        std::cerr << "ROM illisible ou non prise en charge (32 Kio, types 00/00 uniquement)\n";
+        return EXIT_FAILURE;
+    }
+    InterruptController irq;
+    Bus bus(rom, irq);
+    Cpu cpu(bus, irq);
+    std::uint64_t steps{};
+    try {
+        while (steps < budget) {
+            const auto before = bus.dots();
+            static_cast<void>(cpu.step());
+            ++steps;
+            if (cpu.state().stopped && bus.dots() == before) {
+                report(cpu, bus, steps, "stopped");
+                return EXIT_SUCCESS;
+            }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        report(cpu, bus, steps, "error");
+        return EXIT_FAILURE;
+    }
+    report(cpu, bus, steps, "budget_reached");
+    return EXIT_SUCCESS;
+}
