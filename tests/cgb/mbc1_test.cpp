@@ -1,4 +1,4 @@
-#include "cartridge/cartridge.hpp"
+#include "cartridge_fixture.hpp"
 #include "cpu/cpu.hpp"
 
 #include <algorithm>
@@ -7,36 +7,19 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
-#include <vector>
 
 using namespace ravenhybride::cgb;
 
 namespace {
-using Rom = std::vector<std::uint8_t>;
+using test::Rom;
+using test::banked_rom;
+using test::seal_header;
 
 void check(bool condition, std::string_view message) {
     if (!condition) {
         std::cerr << message << '\n';
         std::exit(EXIT_FAILURE);
     }
-}
-
-void seal_header(Rom& rom) {
-    unsigned sum = 0;
-    for (std::size_t i = 0x134; i <= 0x14c; ++i) sum += rom[i] + 1u;
-    rom[0x14d] = static_cast<std::uint8_t>(0u - sum);
-}
-
-Rom image(unsigned code, std::uint8_t type, std::uint8_t ram_code) {
-    Rom rom(Cartridge::rom_size << code);
-    for (std::size_t bank = 0; bank < rom.size() / 0x4000; ++bank)
-        std::fill_n(rom.data() + bank * 0x4000, 0x4000, static_cast<std::uint8_t>(bank));
-    rom[0x143] = 0x80;
-    rom[0x147] = type;
-    rom[0x148] = static_cast<std::uint8_t>(code);
-    rom[0x149] = ram_code;
-    seal_header(rom);
-    return rom;
 }
 
 void rejects(const Rom& rom, std::string_view message) {
@@ -50,28 +33,28 @@ void rejects(const Rom& rom, std::string_view message) {
 }
 
 void headers() {
-    auto rom = image(1, 1, 0);
+    auto rom = banked_rom(1, 1, 0);
     rom.pop_back();
     rejects(rom, "Taille ROM réelle incompatible");
-    rom = image(1, 1, 0);
+    rom = banked_rom(1, 1, 0);
     rom[0x148] = 0xff;
     seal_header(rom);
     rejects(rom, "Code de taille ROM invalide");
-    rejects(image(7, 1, 0), "ROM supérieure à 2 Mio");
-    rejects(image(1, 0, 0), "ROM-only ne peut pas déclarer quatre banques");
-    rejects(image(1, 1, 2), "MBC1 sans RAM ne peut pas déclarer de RAM");
-    rejects(image(1, 2, 0), "MBC1+RAM exige une RAM");
-    rejects(image(1, 3, 1), "Code RAM 01 non pris en charge");
-    rejects(image(1, 3, 4), "RAM 128 Kio incompatible");
-    rejects(image(5, 3, 3), "Grand MBC1 ne peut pas adresser 32 Kio de RAM");
-    rom = image(1, 1, 0);
+    rejects(banked_rom(7, 1, 0), "ROM supérieure à 2 Mio");
+    rejects(banked_rom(1, 0, 0), "ROM-only ne peut pas déclarer quatre banques");
+    rejects(banked_rom(1, 1, 2), "MBC1 sans RAM ne peut pas déclarer de RAM");
+    rejects(banked_rom(1, 2, 0), "MBC1+RAM exige une RAM");
+    rejects(banked_rom(1, 3, 1), "Code RAM 01 non pris en charge");
+    rejects(banked_rom(1, 3, 4), "RAM 128 Kio incompatible");
+    rejects(banked_rom(5, 3, 3), "Grand MBC1 ne peut pas adresser 32 Kio de RAM");
+    rom = banked_rom(1, 1, 0);
     ++rom[0x14d];
     rejects(rom, "Checksum MBC1 incorrect");
 }
 
 void rom_banks() {
     for (unsigned code = 0; code <= 6; ++code) {
-        const auto rom = image(code, 1, 0);
+        const auto rom = banked_rom(code, 1, 0);
         Cartridge cart(rom);
         const unsigned banks = 2u << code;
         check(cart.read(0x0000) == 0 && cart.read(0x4000) == 1, "Banques initiales MBC1");
@@ -97,7 +80,7 @@ void rom_banks() {
 
 void ram_banks() {
     for (const auto type : std::array<std::uint8_t, 2>{2,3}) {
-        Cartridge cart(image(4, type, 3));
+        Cartridge cart(banked_rom(4, type, 3));
         check(cart.read(0xa000) == 0xff, "RAM initialement désactivée");
         cart.write(0xa000, 0x99);
         cart.write(0x1fff, 0xfa);
@@ -123,7 +106,7 @@ void ram_banks() {
         check(cart.read(0xa000) == 4 && cart.read(0xbfff) == 0x13, "Retour avancé banque 3");
     }
     for (unsigned code : {0u, 5u, 6u}) {
-        Cartridge cart(image(code, 2, 2));
+        Cartridge cart(banked_rom(code, 2, 2));
         cart.write(0x0000, 0x0a);
         cart.write(0xa000, 0x42);
         cart.write(0x6000, 1);
@@ -144,7 +127,7 @@ void gdma(Bus& bus, std::uint16_t source, std::uint8_t dest_low) {
 }
 
 void bus_dma(bool doubled) {
-    const auto rom = image(2, 2, 3);
+    const auto rom = banked_rom(2, 2, 3);
     InterruptController irq;
     Bus bus(rom, irq);
     if (doubled) {
@@ -185,7 +168,7 @@ void bus_dma(bool doubled) {
 }
 
 void hdma_banks() {
-    const auto rom = image(1, 1, 0);
+    const auto rom = banked_rom(1, 1, 0);
     InterruptController irq;
     Bus bus(rom, irq);
     bus.write_mcycle(0x2000, 2);
@@ -205,7 +188,7 @@ void hdma_banks() {
 }
 
 void program() {
-    auto rom = image(1, 1, 0);
+    auto rom = banked_rom(1, 1, 0);
     constexpr std::array<std::uint8_t, 8> entry{0x3e,0x03,0xea,0x00,0x20,0xc3,0x00,0x40};
     constexpr std::array<std::uint8_t, 6> target{0x3e,0x42,0xea,0x00,0xc0,0x76};
     std::copy(entry.begin(), entry.end(), rom.begin() + 0x100);

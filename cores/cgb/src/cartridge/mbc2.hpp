@@ -1,0 +1,39 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace ravenhybride::cgb {
+
+class Mbc2 {
+public:
+    void write(std::uint16_t address, std::uint8_t value) noexcept {
+        if (address < 0x4000) {
+            if ((address & 0x0100u) != 0) bank_ = value & 0x0fu;
+            else ram_enabled_ = (value & 0x0fu) == 0x0au;
+        } else if (address >= 0xa000 && address < 0xc000 && ram_enabled_) {
+            cells_[address & 0x01ffu] = static_cast<std::uint8_t>(value & 0x0fu);
+        }
+    }
+
+    [[nodiscard]] std::size_t rom_bank(std::uint16_t address, std::size_t bank_count) const noexcept {
+        if (address < 0x4000) return 0;
+        // La substitution de zéro précède le masquage des lignes de ROM.
+        return (bank_ == 0 ? 1u : bank_) & (bank_count - 1);
+    }
+
+    [[nodiscard]] std::uint8_t read_ram(std::uint16_t address) const noexcept {
+        if (!ram_enabled_ || address < 0xa000 || address >= 0xc000) return 0xff;
+        // Le nibble haut est indéfini sur matériel ; le modèle le fixe à F.
+        return static_cast<std::uint8_t>(0xf0u | cells_[address & 0x01ffu]);
+    }
+
+private:
+    // Une cellule de quatre bits par octet ; seules les neuf lignes basses sont câblées.
+    std::array<std::uint8_t, 512> cells_{};
+    unsigned bank_{1};
+    bool ram_enabled_{};
+};
+
+} // namespace ravenhybride::cgb

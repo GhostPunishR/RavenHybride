@@ -76,7 +76,7 @@ int run_probe(const Rom& rom, std::uint64_t budget) {
 
 int main(int argc, char** argv) {
     if (argc != 3) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only ou MBC1> <1..100000000 steps>\n";
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1 ou MBC2> <1..100000000 steps>\n";
         return EXIT_FAILURE;
     }
     std::uint64_t budget{};

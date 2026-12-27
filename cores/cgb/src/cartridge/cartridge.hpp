@@ -1,11 +1,12 @@
 #pragma once
 
 #include "cartridge/mbc1.hpp"
+#include "cartridge/mbc2.hpp"
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
+#include <variant>
 #include <vector>
 
 namespace ravenhybride::cgb {
@@ -27,12 +28,12 @@ public:
     void write(std::uint16_t address, std::uint8_t value) noexcept;
 
 private:
-    [[nodiscard]] bool ram_accessible(std::uint16_t address) const noexcept;
-    [[nodiscard]] std::size_t ram_offset(std::uint16_t address) const noexcept;
+    [[nodiscard]] bool ram_accessible(std::uint16_t address, const Mbc1& mbc) const noexcept;
+    [[nodiscard]] std::size_t ram_offset(std::uint16_t address, const Mbc1& mbc) const noexcept;
 
     std::vector<std::uint8_t> rom_;
     std::vector<std::uint8_t> ram_;
-    std::optional<Mbc1> mbc1_;
+    std::variant<std::monostate, Mbc1, Mbc2> controller_;
 };
 
 } // namespace ravenhybride::cgb

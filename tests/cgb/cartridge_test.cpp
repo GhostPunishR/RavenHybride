@@ -59,7 +59,7 @@ void headers() {
     const std::vector<std::uint8_t> oversized(rom.size() + 1);
     rejects(oversized, "ROM trop grande");
     for (const auto offset : std::array<std::size_t, 4>{0x143, 0x147, 0x148, 0x149}) {
-        for (const auto value : std::array<std::uint8_t, 4>{5, 8, 0x52, 0xff}) {
+        for (const auto value : std::array<std::uint8_t, 4>{4, 8, 0x52, 0xff}) {
             auto bad = rom;
             bad[offset] = value;
             seal_header(bad);
