@@ -117,13 +117,21 @@ std::uint64_t Cpu::step() {
         if (!bus_.take_stop_wake()) return 0;
         state_.stopped = false;
     }
+    if (bus_.general_dma_blocked()) {
+        bus_.idle_mcycle();
+        return bus_.mcycles() - before;
+    }
     const auto pending = interrupts_.pending();
     if (state_.halted) {
         if (pending == 0) {
-            bus_.idle_mcycle();
+            bus_.idle_halted_mcycle();
             return bus_.mcycles() - before;
         }
         state_.halted = false;
+    }
+    if (bus_.dma_blocked()) {
+        bus_.idle_mcycle();
+        return bus_.mcycles() - before;
     }
     if (state_.ime && pending != 0) {
         service_interrupt(pending);

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "dma/oam_dma.hpp"
+#include "dma/vram_dma.hpp"
 #include "input/joypad.hpp"
 #include "interrupts/interrupt_controller.hpp"
 #include "timers/timer.hpp"
+#include "ppu/palette_ram.hpp"
 
 #include <array>
 #include <cstddef>
@@ -21,18 +24,18 @@ public:
 
     [[nodiscard]] std::uint8_t read_mcycle(std::uint16_t address);
     void write_mcycle(std::uint16_t address, std::uint8_t value);
-    void idle_mcycle() noexcept {
-        ++mcycles_;
-        dots_ += dots_per_mcycle();
-        timer_.tick_mcycle();
-    }
+    void idle_mcycle();
+    void idle_halted_mcycle();
+    [[nodiscard]] bool dma_blocked() const noexcept { return vram_dma_.blocked(); }
+    [[nodiscard]] bool general_dma_blocked() const noexcept { return vram_dma_.general_blocked(); }
+    void notify_hblank() noexcept { vram_dma_.notify_hblank(); }
     [[nodiscard]] std::uint64_t mcycles() const noexcept { return mcycles_; }
 
     [[nodiscard]] std::uint64_t dots() const noexcept { return dots_; }
     [[nodiscard]] bool double_speed() const noexcept { return double_speed_; }
     [[nodiscard]] bool speed_switching() const noexcept { return switch_remaining_ != 0; }
     [[nodiscard]] bool begin_stop() noexcept;
-    void advance_speed_switch() noexcept;
+    void advance_speed_switch();
 
     void set_buttons(std::uint8_t pressed) noexcept { joypad_.set_buttons(pressed); }
     [[nodiscard]] bool joypad_active() const noexcept { return joypad_.active(); }
@@ -44,15 +47,23 @@ public:
 private:
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;
+    void tick_mcycle(bool halted);
+    void tick_vram_dma(unsigned dots);
+    void wait_for_dma();
     [[nodiscard]] std::size_t wram_offset(std::uint16_t address) const noexcept;
 
     std::array<std::uint8_t, rom_size> rom_{};
     std::array<std::uint8_t, 0x8000> wram_{};
     std::array<std::array<std::uint8_t, 0x2000>, 2> vram_{};
+    std::array<std::uint8_t, 160> oam_{};
     std::array<std::uint8_t, 0x7f> hram_{};
     InterruptController& interrupts_;
     Joypad joypad_;
     Timer timer_;
+    OamDma oam_dma_;
+    VramDma vram_dma_;
+    PaletteRam bg_palette_;
+    PaletteRam obj_palette_;
     std::uint8_t svbk_{1};
     std::uint8_t vbk_{};
     std::uint64_t mcycles_{};

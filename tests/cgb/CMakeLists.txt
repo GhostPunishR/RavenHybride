@@ -9,3 +9,11 @@ add_test(NAME cgb_memory COMMAND cgb_memory_test)
 add_executable(cgb_timer_test timer_test.cpp)
 target_link_libraries(cgb_timer_test PRIVATE raven_cgb)
 add_test(NAME cgb_timer COMMAND cgb_timer_test)
+
+add_executable(cgb_dma_test dma_test.cpp)
+target_link_libraries(cgb_dma_test PRIVATE raven_cgb)
+add_test(NAME cgb_dma COMMAND cgb_dma_test)
+
+add_executable(cgb_palette_test palette_test.cpp)
+target_link_libraries(cgb_palette_test PRIVATE raven_cgb)
+add_test(NAME cgb_palette COMMAND cgb_palette_test)

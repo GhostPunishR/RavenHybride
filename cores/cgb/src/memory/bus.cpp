@@ -24,12 +24,20 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     if (address < 0x8000) return rom_[address];
     if (address < 0xa000) return vram_[vbk_][address - 0x8000];
     if (address >= 0xc000 && address < 0xfe00) return wram_[wram_offset(address)];
+    if (address >= 0xfe00 && address < 0xfea0) return oam_[address - 0xfe00];
     if (address >= 0xff80 && address < 0xffff) return hram_[address - 0xff80];
     if (address == 0xff00) return joypad_.read();
     if (address == 0xff04) return timer_.read_div();
     if (address == 0xff05) return timer_.read_tima();
     if (address == 0xff06) return timer_.read_tma();
     if (address == 0xff07) return timer_.read_tac();
+    if (address == 0xff46) return oam_dma_.read_register();
+    if (address >= 0xff51 && address <= 0xff54) return 0xff;
+    if (address == 0xff55) return vram_dma_.status();
+    if (address == 0xff68) return bg_palette_.read_index();
+    if (address == 0xff69) return bg_palette_.read_data();
+    if (address == 0xff6a) return obj_palette_.read_index();
+    if (address == 0xff6b) return obj_palette_.read_data();
     if (address == 0xff4d) return key1();
     if (address == 0xff4f) return static_cast<std::uint8_t>(0xfe | vbk_);
     if (address == 0xff70) return static_cast<std::uint8_t>(0xf8 | svbk_);
@@ -38,17 +46,47 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     throw std::runtime_error("Lecture CGB non implémentée");
 }
 
+void Bus::tick_vram_dma(unsigned dots) {
+    vram_dma_.tick(dots, [this](std::uint16_t address) { return peek(address); },
+        [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
+}
+
+void Bus::tick_mcycle(bool halted) {
+    ++mcycles_;
+    const auto dots = dots_per_mcycle();
+    dots_ += dots;
+    timer_.tick_mcycle();
+    oam_dma_.tick_mcycle([this](std::uint16_t address) { return peek(address); },
+        [this](unsigned index, std::uint8_t value) { oam_[index] = value; });
+    if (!halted || general_dma_blocked()) tick_vram_dma(dots);
+}
+
+void Bus::idle_mcycle() { tick_mcycle(false); }
+void Bus::idle_halted_mcycle() { tick_mcycle(true); }
+
+void Bus::wait_for_dma() {
+    while (dma_blocked()) idle_mcycle();
+}
+
 std::uint8_t Bus::read_mcycle(std::uint16_t address) {
+    wait_for_dma();
+    const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
+    if (blocked || oam_dma_.blocks(address)) return 0xff;
     return peek(address);
 }
 
 void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
+    wait_for_dma();
+    const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
+    if (blocked || oam_dma_.blocks(address)) return;
     if (address >= 0x8000 && address < 0xa000) {
         vram_[vbk_][address - 0x8000] = value;
     } else if (address >= 0xc000 && address < 0xfe00) {
         wram_[wram_offset(address)] = value;
+    } else if (address >= 0xfe00 && address < 0xfea0) {
+        oam_[address - 0xfe00] = value;
     } else if (address >= 0xff80 && address < 0xffff) {
         hram_[address - 0xff80] = value;
     } else if (address == 0xff00) {
@@ -61,6 +99,20 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
         timer_.write_tma(value);
     } else if (address == 0xff07) {
         timer_.write_tac(value);
+    } else if (address == 0xff46) {
+        oam_dma_.start(value);
+    } else if (address >= 0xff51 && address <= 0xff54) {
+        vram_dma_.write_address(address, value);
+    } else if (address == 0xff55) {
+        vram_dma_.start(value);
+    } else if (address == 0xff68) {
+        bg_palette_.write_index(value);
+    } else if (address == 0xff69) {
+        bg_palette_.write_data(value);
+    } else if (address == 0xff6a) {
+        obj_palette_.write_index(value);
+    } else if (address == 0xff6b) {
+        obj_palette_.write_data(value);
     } else if (address == 0xff4f) {
         vbk_ = value & 1;
     } else if (address == 0xff70) {
@@ -90,9 +142,11 @@ bool Bus::begin_stop() noexcept {
     return true;
 }
 
-void Bus::advance_speed_switch() noexcept {
+void Bus::advance_speed_switch() {
     if (!speed_switching()) return;
-    dots_ += dots_per_mcycle();
+    const auto dots = dots_per_mcycle();
+    dots_ += dots;
+    tick_vram_dma(dots);
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
 }
 

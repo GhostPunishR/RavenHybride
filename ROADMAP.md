@@ -38,7 +38,7 @@ Sortie : un programme synthétique CGB écrit pour RavenHybride s'exécute avec 
 
 ## Phase 2 - Cœur CGB de référence
 
-Étape active. Les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés dans les scénarios synthétiques ; HALT, HALT bug, STOP ordinaire, JOYP et KEY1 sont présents. Les banques WRAM/VRAM, SVBK/VBK et DIV/TIMA/TMA/TAC sont ajoutés, y compris le reset DIV lié à STOP. Les variantes atypiques de STOP, les interactions fines des interruptions et la synchronisation avec les périphériques restent à vérifier. Prochaine tranche : OAM, DMA et registres de palettes CGB, puis PPU. CI de cette extension à confirmer. Voir [cgb.md](docs/cgb.md).
+Étape active. Les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés dans les scénarios synthétiques ; HALT, HALT bug, STOP ordinaire, JOYP et KEY1 sont présents. Les banques WRAM/VRAM, SVBK/VBK, DIV/TIMA/TMA/TAC et la mémoire OAM sont ajoutés. OAM DMA, GDMA, HDMA sur événement HBlank injecté et palettes couleur sont implémentés dans leur périmètre synthétique. Les restrictions PPU, les cas atypiques STOP/DMA et les interactions temporelles restent à vérifier. Prochaine tranche : horloge LCD et modes PPU, HBlank réel et accès vidéo, puis rendu de référence. CI de cette extension à confirmer. Voir [cgb.md](docs/cgb.md).
 
 - [ ] Compléter le CPU SM83, les deux familles de décodage, les interruptions et les particularités de HALT, STOP et du changement de vitesse.
 - [ ] Implémenter la mémoire CGB, les banques de VRAM et WRAM, les timers, les palettes, les DMA et les entrées, selon les preuves matérielles.
