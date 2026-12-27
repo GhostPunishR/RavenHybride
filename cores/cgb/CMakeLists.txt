@@ -3,5 +3,6 @@ add_library(raven_cgb STATIC
     src/memory/bus.cpp
     src/ppu/scanline_renderer.cpp
     src/ppu/bg_fetcher.cpp
+    src/ppu/obj_fetcher.cpp
 )
 target_include_directories(raven_cgb PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")

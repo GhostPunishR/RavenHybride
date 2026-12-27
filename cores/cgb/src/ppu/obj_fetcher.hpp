@@ -1,0 +1,40 @@
+#pragma once
+
+#include "ppu/bg_fetcher.hpp"
+
+#include <array>
+
+namespace ravenhybride::cgb {
+
+// Recherche sélectionnée en mode 2, fetch par X et FIFO OBJ indépendante.
+class ObjFetcher {
+public:
+    enum class BusUse { idle, align, fetch };
+    struct Row {
+        unsigned x{255}, offset{}, attributes{}, priority{255};
+    };
+
+    void reset_line() noexcept;
+    void add(Row row) noexcept;
+    void start() noexcept;
+    [[nodiscard]] BusUse tick(unsigned x, unsigned scx, unsigned wx, bool window,
+                              const BgFetcher::Vram& vram) noexcept;
+    [[nodiscard]] BgFetcher::Pixel pop() noexcept;
+
+private:
+    struct Entry {
+        BgFetcher::Pixel pixel{};
+        unsigned priority{255};
+    };
+    void begin(unsigned scx, unsigned wx, bool window) noexcept;
+    void merge(unsigned x) noexcept;
+
+    std::array<Row, 10> rows_{};
+    std::array<Entry, 8> fifo_{};
+    unsigned count_{}, next_{}, head_{};
+    unsigned alignment_{}, phase_{}, low_{}, high_{};
+    unsigned previous_tile_{0xffff};
+    bool previous_window_{}, busy_{};
+};
+
+} // namespace ravenhybride::cgb

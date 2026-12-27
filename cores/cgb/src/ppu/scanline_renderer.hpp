@@ -2,13 +2,14 @@
 
 #include "ppu/palette_ram.hpp"
 #include "ppu/bg_fetcher.hpp"
+#include "ppu/obj_fetcher.hpp"
 
 #include <array>
 #include <cstdint>
 
 namespace ravenhybride::cgb {
 
-// Rendu CGB progressif avec FIFO BG et composition OBJ de référence.
+// Rendu CGB progressif avec FIFO BG et OBJ indépendantes.
 class ScanlineRenderer {
 public:
     static constexpr unsigned width = 160;
@@ -33,24 +34,14 @@ public:
     void finish_frame() noexcept;
 
 private:
-    using LayerPixel = BgFetcher::Pixel;
-    struct ObjectRow {
-        unsigned x{};
-        unsigned offset{};
-        unsigned attributes{};
-    };
-    void schedule_object_stalls(bool window) noexcept;
     void start_window() noexcept;
     void fetch_bg(unsigned line, std::uint8_t control, const Vram& vram) noexcept;
-    [[nodiscard]] LayerPixel object_pixel(unsigned x, const Vram& vram) const noexcept;
     [[nodiscard]] bool window_visible(std::uint8_t control) const noexcept;
     void reset_window() noexcept;
 
     Framebuffer pixels_{};
-    std::array<ObjectRow, 10> objects_{};
-    unsigned object_count_{};
     BgFetcher fetcher_;
-    std::array<unsigned, width> object_stalls_{};
+    ObjFetcher objects_;
     unsigned x_{}, warmup_{}, fine_discard_{}, window_clip_{};
     bool window_active_{};
     std::uint64_t frames_{};

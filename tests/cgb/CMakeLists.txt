@@ -37,3 +37,7 @@ add_test(NAME cgb_ppu_timing COMMAND cgb_ppu_timing_test)
 add_executable(cgb_fifo_test fifo_test.cpp)
 target_link_libraries(cgb_fifo_test PRIVATE raven_cgb)
 add_test(NAME cgb_fifo COMMAND cgb_fifo_test)
+
+add_executable(cgb_obj_fifo_test obj_fifo_test.cpp)
+target_link_libraries(cgb_obj_fifo_test PRIVATE raven_cgb)
+add_test(NAME cgb_obj_fifo COMMAND cgb_obj_fifo_test)
