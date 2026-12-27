@@ -1,9 +1,9 @@
 [package]
-name = "ravenhybride_phase0"
+name = "RavenHybride"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [[bin]]
-name = "ravenhybride_phase0"
+name = "ravenhybride"
 path = "probe.rs"

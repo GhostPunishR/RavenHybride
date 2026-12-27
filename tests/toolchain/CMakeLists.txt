@@ -21,7 +21,7 @@ if(NOT RAVEN_RUST_TARGET)
 endif()
 
 set(cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/cargo")
-set(probe_exe "${cargo_dir}/${RAVEN_RUST_TARGET}/release/ravenhybride_phase0${CMAKE_EXECUTABLE_SUFFIX}")
+set(probe_exe "${cargo_dir}/${RAVEN_RUST_TARGET}/release/ravenhybride${CMAKE_EXECUTABLE_SUFFIX}")
 add_custom_command(OUTPUT "${probe_exe}"
     COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${cargo_dir}"
         "${CARGO_EXECUTABLE}" rustc --locked --release --target "${RAVEN_RUST_TARGET}"

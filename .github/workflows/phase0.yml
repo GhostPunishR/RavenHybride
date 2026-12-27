@@ -89,4 +89,4 @@ jobs:
             -DRAVEN_RUST_TARGET=aarch64-linux-android -DBUILD_TESTING=OFF \
             -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=ON
           cmake --build build-android
-          file build-android/tests/toolchain/libraven_phase0.so build-android/tests/toolchain/cargo/aarch64-linux-android/release/ravenhybride_phase0
+          file build-android/tests/toolchain/libraven_phase0.so build-android/tests/toolchain/cargo/aarch64-linux-android/release/ravenhybride

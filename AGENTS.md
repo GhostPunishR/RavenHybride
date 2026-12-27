@@ -83,6 +83,7 @@ Chaque dossier possède une responsabilité unique, un nom fonctionnel et un con
 ## 6. Conventions de style
 
 - Identifiants en anglais, documentation et commentaires explicatifs en français clair lorsque le contexte s'y prête.
+- Nom du package Cargo principal : RavenHybride. Nom d'exécutable Rust : ravenhybride. Ne pas ajouter de numéro ou de nom de phase aux packages Cargo ; un package distinct n'est créé que pour une responsabilité réelle.
 - Commenter les raisons matérielles, les invariants et les décisions non évidentes, pas les instructions triviales.
 - Tirets longs interdits : ne jamais introduire les caractères Unicode U+2013 (demi-cadratin) et U+2014 (cadratin). Utiliser exclusivement le trait d'union ASCII U+002D, ou reformuler.
 - Cette interdiction s'applique aux sources, commentaires, messages, documentation, noms de branches et messages de commit produits pour RavenHybride. Ne pas altérer un fichier tiers authentique pour lui imposer ce style.
