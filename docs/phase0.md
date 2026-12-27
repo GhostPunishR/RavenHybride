@@ -1,0 +1,37 @@
+# Phase 0 - Preuve de toolchain
+
+La preuve n'est pas le runtime de RavenHybride. Elle compile une petite bibliothèque C++26, puis un exécutable Rust qui l'appelle via ABI C. Les cinq valeurs de test vérifient le passage d'un entier de 32 bits et le résultat de rotation. Aucune ROM, dépendance Rust externe ni émulation n'est nécessaire.
+
+## Versions de départ
+
+- CMake 4.2.3 et Ninja 1.13.0 : versions fixées en CI.
+- Rust 1.101.0, édition 2024 : fixé par rust-toolchain.toml.
+- Linux : GCC 14 ; macOS : LLVM 18 ; Windows : Clang avec outils MSVC. Les versions exactes des compilateurs installés sont affichées en CI, pas encore épinglées au patch.
+- Android : NDK r30 (30.0.16248370), ARM64, API 24. Le test Android est une compilation et une édition de liens, pas une exécution sur appareil.
+- Python 3.12 : uniquement pour la vérification des textes.
+
+C++26 est exigé sans retour silencieux à C++23. La compilation vérifie le mode du langage et utilise le message constexpr de static_assert seulement si sa macro de fonctionnalité est disponible. La preuve affiche également la disponibilité de la macro de bibliothèque SIMD. Aucune fonctionnalité avancée de réflexion ou de contrat n'est requise pour le démarrage.
+
+## Exécuter sur un hôte natif
+
+Avec CMake, Ninja, un compilateur compatible et Rust installés, depuis la racine :
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure --verbose --no-tests=error
+python tools/check_text.py
+```
+
+Sous Windows, utiliser un environnement développeur MSVC et sélectionner une chaîne C++26 compatible. Sous Android, consulter le workflow pour la configuration du linker Rust. L'exécution sur un appareil reste à vérifier.
+
+## Matrice de preuves
+
+| Cible | Preuve à obtenir |
+| --- | --- |
+| Linux x86-64 | Compilation C++26, liaison Rust et exécution |
+| Windows x86-64 | Compilation C++26, liaison Rust et exécution |
+| macOS | Compilation C++26, liaison Rust et exécution |
+| Android ARM64 | Compilation et liaison, puis exécution sur appareil séparément |
+
+Premier contrôle local : GCC 14.2.0 compile la bibliothèque C++ en mode C++26 (202400). Un appel de l'ABI C depuis Python via ctypes valide les cinq valeurs, et la macro SIMD n'est pas disponible dans cette configuration. CMake, Ninja, Rust et le NDK sont absents de l'environnement local ; aucune liaison Rust ni exécution sur les autres plateformes n'y a été validée. Les plateformes CI sont configurées mais leurs résultats doivent être observés avant de cocher les objectifs correspondants dans ROADMAP.md. Le CGB commencera après la validation de la phase 0.
