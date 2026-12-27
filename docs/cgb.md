@@ -430,3 +430,25 @@ Sources : [Pan Docs, MBC3](https://gbdev.io/pandocs/MBC3.html), [The Cartridge H
 Preuves : cgb_rtc couvre les types avec et sans RTC, la séparation RAM/RTC, les sélections ouvertes, le verrouillage stable et les séquences interrompues, les limites de seconde, les retenues, les jours 255 et 511, Halt, Carry, les masques, le débordement hors plage, la remise à zéro et la conservation de fraction, et les accès bus/DMA aux deux vitesses. La régression des types sans RTC est conservée. Les 23 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Sonde vérifiée en configurations stricte et instrumentée sur ROM synthétiques et rejet des en-têtes invalides. Revue indépendante finale sans défaut identifié. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : MBC5 standard, avec banques ROM/RAM étendues, sans moteur de vibration. La sauvegarde batterie et le temps hors émulation restent séparés.
+
+
+## Contrôleur MBC5 standard (phase 2)
+
+La [CI 52174783099](https://github.com/GhostPunishR/RavenHybride/actions/runs/52174783099) du RTC MBC3 a réussi sur Linux, Windows et Android (compilation uniquement) ; le job macOS a été annulé.
+
+`cartridge/mbc5.hpp` modélise les types 19 (MBC5), 1A (MBC5+RAM) et 1B (MBC5+RAM+BATTERY). Les codes ROM 00 à 08 désignent 2 à 512 banques de 16 Kio (32 Kio à 8 Mio). Le type 19 exige le code RAM 00 ; les types 1A/1B acceptent 02 (8 Kio), 03 (32 Kio), 04 (128 Kio) et 05 (64 Kio). Le code RAM 05 correspond à une capacité adressable par le registre quatre bits, selon la table des tailles d'en-tête. Les variantes avec vibration 1C/1D/1E restent refusées : leur bit 3 sélectionne le moteur et non une banque RAM. Les limites des autres contrôleurs, le format CGB natif, la correspondance exacte de taille et le checksum restent vérifiés avant copie.
+
+Registres :
+- 0000-1FFF : accès RAM activé lorsque le nibble bas vaut A ; sinon retourne FF et ignore les écritures.
+- 2000-2FFF : huit bits bas de banque ROM.
+- 3000-3FFF : bit haut de banque ROM ; seuls les bits câblés par la taille ROM sont utilisés. Les deux écritures sont indépendantes et la fenêtre 4000-7FFF peut sélectionner la banque zéro. La fenêtre basse reste en banque 0 ; la banque haute initiale vaut 1.
+- 4000-5FFF : quatre bits de sélection RAM, indépendants du registre ROM. Les banques absentes retournent FF et ignorent les écritures, sans miroir entre banques dans cette référence.
+- 6000-7FFF : écritures sans effet.
+
+Cartridge conserve les vecteurs ROM/RAM et la validation d'indices commune. CPU, OAM DMA, GDMA et HDMA utilisent les mêmes lectures, sans modification de l'horloge ou de la logique du bus. La sonde ROM utilise la nouvelle borne globale de 8 Mio ; chaque contrôleur conserve sa limite propre. La RAM du type 1B reste volatile à la fermeture.
+
+Sources : [Pan Docs, MBC5](https://gbdev.io/pandocs/MBC5.html), [The Cartridge Header](https://gbdev.io/pandocs/The_Cartridge_Header.html), et [RavenCore 473eeb0, mbc5.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc5.hpp) ainsi que son [cartridge_header.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/cartridge_header.hpp) pour les masques de banque, tailles et accès RAM. Implémentation adaptée à Cartridge et à la std::variant existante, sans reprise de la vibration ou de la persistance. Le retour FF pour une banque RAM absente reste une convention à confronter à la machine physique.
+
+Preuves : cgb_mbc5 vérifie les neuf tailles ROM, toutes les sélections de banque (y compris 000/100/1FF), le masquage, les fenêtres, les types sans et avec RAM, les quatre tailles RAM et l'activation par nibble bas, les en-têtes invalides et le refus de la vibration. Les accès CPU, OAM DMA et GDMA sont testés aux deux vitesses, avec un programme original qui commute vers la banque ROM 1FF et écrit/lit la banque RAM F. Les 24 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Sonde vérifiée en configurations stricte et instrumentée sur ROM synthétiques, y compris 8 Mio et rejet des en-têtes incohérents. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : variante MBC5 avec vibration, en séparant la sélection RAM de l'état du moteur, avant la persistance batterie.

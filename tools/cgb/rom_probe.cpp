@@ -76,7 +76,7 @@ int run_probe(const Rom& rom, std::uint64_t budget) {
 
 int main(int argc, char** argv) {
     if (argc != 3) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2 ou MBC3 avec ou sans RTC> <1..100000000 steps>\n";
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 standard> <1..100000000 steps>\n";
         return EXIT_FAILURE;
     }
     std::uint64_t budget{};
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     try {
         Rom rom;
         if (!read_rom(argv[1], rom)) {
-            std::cerr << "ROM illisible ou taille hors limites (32 Kio à 2 Mio)\n";
+            std::cerr << "ROM illisible ou taille hors limites (32 Kio à 8 Mio)\n";
             return EXIT_FAILURE;
         }
         return run_probe(rom, budget);
