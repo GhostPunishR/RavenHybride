@@ -45,3 +45,7 @@ add_test(NAME cgb_obj_fifo COMMAND cgb_obj_fifo_test)
 add_executable(cgb_integration_test integration_test.cpp)
 target_link_libraries(cgb_integration_test PRIVATE raven_cgb)
 add_test(NAME cgb_integration COMMAND cgb_integration_test)
+
+add_executable(cgb_apu_test apu_test.cpp)
+target_link_libraries(cgb_apu_test PRIVATE raven_cgb)
+add_test(NAME cgb_apu COMMAND cgb_apu_test)

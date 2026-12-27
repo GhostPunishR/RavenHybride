@@ -31,6 +31,7 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     if (address == 0xff05) return timer_.read_tima();
     if (address == 0xff06) return timer_.read_tma();
     if (address == 0xff07) return timer_.read_tac();
+    if (Apu::handles(address)) return apu_.read(address);
     if (address == 0xff40) return lcd_.control();
     if (address == 0xff41) return lcd_.status();
     if (address == 0xff42 || address == 0xff43 || address == 0xff4a || address == 0xff4b)
@@ -78,7 +79,10 @@ void Bus::tick_mcycle(bool halted) {
     ++mcycles_;
     const auto dots = dots_per_mcycle();
     dots_ += dots;
+    apu_.tick(dots);
+    const bool divider_high = apu_divider_high();
     timer_.tick_mcycle();
+    if (divider_high && !apu_divider_high()) apu_.clock_divider_falling_edge();
     oam_dma_.tick_mcycle([this](std::uint16_t address) { return peek(address); },
         [this](unsigned index, std::uint8_t value) { oam_[index] = value; });
     tick_video(dots, halted);
@@ -121,13 +125,15 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     } else if (address == 0xff00) {
         joypad_.write(value);
     } else if (address == 0xff04) {
-        timer_.reset_div();
+        reset_divider();
     } else if (address == 0xff05) {
         timer_.write_tima(value);
     } else if (address == 0xff06) {
         timer_.write_tma(value);
     } else if (address == 0xff07) {
         timer_.write_tac(value);
+    } else if (Apu::handles(address)) {
+        apu_.write(address, value, apu_divider_high());
     } else if (address == 0xff40) {
         renderer_.control_changed(lcd_.control(), value);
         lcd_.write_control(value);
@@ -172,9 +178,19 @@ std::uint8_t Bus::key1() const noexcept {
     return static_cast<std::uint8_t>(0x7e | (double_speed_ ? 0x80 : 0) | (speed_armed_ ? 1 : 0));
 }
 
+bool Bus::apu_divider_high() const noexcept {
+    return (timer_.read_div() & (double_speed_ ? 0x20u : 0x10u)) != 0;
+}
+
+void Bus::reset_divider() noexcept {
+    const bool divider_high = apu_divider_high();
+    timer_.reset_div();
+    if (divider_high) apu_.clock_divider_falling_edge();
+}
+
 bool Bus::begin_stop() noexcept {
     joypad_.clear_wake();
-    timer_.reset_div();
+    reset_divider();
     if (!speed_armed_) return false;
     speed_armed_ = false;
     // 2050 périodes de M-cycle à la vitesse de départ, sans horloge CPU.
@@ -186,6 +202,7 @@ void Bus::advance_speed_switch() {
     if (!speed_switching()) return;
     const auto dots = dots_per_mcycle();
     dots_ += dots;
+    apu_.tick(dots);
     tick_video(dots, false);
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
 }

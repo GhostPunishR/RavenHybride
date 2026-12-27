@@ -1,5 +1,6 @@
 #pragma once
 
+#include "apu/apu.hpp"
 #include "dma/oam_dma.hpp"
 #include "dma/vram_dma.hpp"
 #include "input/joypad.hpp"
@@ -52,6 +53,8 @@ public:
 private:
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;
+    [[nodiscard]] bool apu_divider_high() const noexcept;
+    void reset_divider() noexcept;
     void tick_mcycle(bool halted);
     void tick_video(unsigned dots, bool halted);
     void wait_for_dma();
@@ -65,6 +68,7 @@ private:
     InterruptController& interrupts_;
     Joypad joypad_;
     Timer timer_;
+    Apu apu_;
     OamDma oam_dma_;
     VramDma vram_dma_;
     Lcd lcd_;
