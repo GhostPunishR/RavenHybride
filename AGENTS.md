@@ -40,7 +40,34 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 - Les états instantanés représentent l'état matériel, jamais les pointeurs hôtes, les caches dérivés ou le code JIT. Les caches non persistés se reconstruisent à la restauration.
 - Ne pas inventer un comportement matériel manquant ou annoncer une compatibilité non vérifiée.
 
-## 4. Simplicité et génération de code
+## 4. Organisation du dépôt
+
+Chaque dossier possède une responsabilité unique, un nom fonctionnel et un contenu réellement utilisé. Cette carte décrit les rôles cibles, pas des dossiers à créer par anticipation.
+
+| Dossier | Responsabilité exclusive |
+| --- | --- |
+| runtime/ | Horloges, ordonnanceurs, contrats mémoire et mécanismes de machine réellement communs |
+| cores/cgb/, cores/gba/, cores/nds/, cores/n64/ | Modèle matériel, état et comportement propres à chaque console |
+| jit/ | Représentation intermédiaire, cache de blocs et émission de code natif |
+| graphics/ | Backends graphiques partagés, rendu logiciel, Vulkan et shaders |
+| rust/ | Composants Rust de production aux frontières justifiées, organisés par responsabilité |
+| sdk/ | Contrats d'intégration publics C et C++, gestion des handles et adaptation |
+| libretro/ | Adaptateurs Libretro uniquement, sans logique matérielle |
+| tests/ | Tests, programmes synthétiques et preuves de toolchain ; sous-dossiers par composant testé |
+| benchmarks/ | Scénarios reproductibles et mesures de performance, sans code de production |
+| tools/ | Utilitaires exécutables de développement, validation et automatisation locale |
+| docs/ | Documentation technique, preuves, décisions et sources publiques |
+| .github/ | Workflows CI et configuration GitHub |
+
+- Le CMakeLists.txt racine définit les options et conventions communes, puis coordonne les sous-modules. Chaque module possède sa configuration de build locale lorsqu'elle est nécessaire.
+- Dans les cœurs, employer les mêmes noms pour les mêmes responsabilités matérielles : cpu/, memory/, ppu/, apu/, dma/, timers/, interrupts/, cartridge/, input/ et machine/. Ne créer que les dossiers effectivement utilisés.
+- Ne pas placer le code de production dans tests/, tools/ ou benchmarks/, ni les prototypes de test dans les moteurs. Les fichiers de documentation ne contiennent pas de code généré inutile.
+- Isoler les interfaces publiques des détails internes. Les cœurs peuvent dépendre du runtime et des backends à travers leurs contrats ; le runtime ne dépend pas des cœurs ni des frontends. Les adaptateurs publics ne contiennent pas de logique d'émulation.
+- Éviter les dossiers fourre-tout (misc, utils, helpers, common) sans responsabilité définie. Ne pas dupliquer une responsabilité entre dossiers ou entre langages.
+- Aucun fichier ou dossier vide de réservation, aucun artefact de compilation versionné, aucun cache ou fichier temporaire au milieu des sources.
+- Avant d'ajouter un dossier racine ou de déplacer un composant, justifier sa responsabilité et vérifier les références de build, tests et documentation.
+
+## 5. Simplicité et génération de code
 
 - Minimum de code nécessaire pour satisfaire le besoin actuel. Privilégier une solution directe, lisible, testable et mesurable.
 - Pas de génération de code inutile, de scaffolding massif, de fichiers vides, de stubs décoratifs, de fonctions jamais utilisées, de couches abstraites anticipées ou de duplication.
@@ -53,7 +80,7 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 - Découper par composant réel, sans multiplier les micro-fichiers. Réévaluer un fichier source au-delà de 800 lignes, un test au-delà de 1000 lignes ou une fonction au-delà de 80 lignes avant de l'allonger.
 - Séparer les refactors des changements de comportement. Ne pas réécrire des zones hors périmètre.
 
-## 5. Conventions de style
+## 6. Conventions de style
 
 - Identifiants en anglais, documentation et commentaires explicatifs en français clair lorsque le contexte s'y prête.
 - Commenter les raisons matérielles, les invariants et les décisions non évidentes, pas les instructions triviales.
@@ -61,7 +88,7 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 - Cette interdiction s'applique aux sources, commentaires, messages, documentation, noms de branches et messages de commit produits pour RavenHybride. Ne pas altérer un fichier tiers authentique pour lui imposer ce style.
 - Vérifier les textes modifiés avant livraison. Ne pas introduire de remplissage, de texte redondant ni de commentaires générés sans utilité.
 
-## 6. Tests, performance et sécurité
+## 7. Tests, performance et sécurité
 
 - Toute correction matérielle doit avoir un test de régression. Pour une nouvelle instruction ou un périphérique, couvrir les cas normaux et les limites observables.
 - Utiliser des tests unitaires, des programmes synthétiques reproductibles, puis des tests d'intégration. Utiliser les suites publiques externes seulement dans le respect de leur licence et sans versionner leurs ROM.
@@ -72,7 +99,7 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 - Conserver les métriques utiles : temps par trame, latence, mémoire, taille du code et coût de compilation JIT selon le composant. Comparer les sorties et la précision avant de comparer la vitesse.
 - Ne pas désactiver ou affaiblir un test uniquement pour obtenir un résultat vert. Expliquer les tests non exécutés.
 
-## 7. Workflow de contribution
+## 8. Workflow de contribution
 
 1. Lire les règles, la phase en cours et les fichiers directement concernés.
 2. Définir un objectif vérifiable et choisir le plus petit incrément utilisable.

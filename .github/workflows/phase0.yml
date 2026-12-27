@@ -86,6 +86,7 @@ jobs:
           cmake -S . -B build-android -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
-            -DRAVEN_RUST_TARGET=aarch64-linux-android -DBUILD_TESTING=OFF
+            -DRAVEN_RUST_TARGET=aarch64-linux-android -DBUILD_TESTING=OFF \
+            -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=ON
           cmake --build build-android
-          file build-android/libraven_phase0.so build-android/cargo/aarch64-linux-android/release/ravenhybride_phase0
+          file build-android/tests/toolchain/libraven_phase0.so build-android/tests/toolchain/cargo/aarch64-linux-android/release/ravenhybride_phase0
