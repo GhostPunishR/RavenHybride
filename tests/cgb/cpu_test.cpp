@@ -738,7 +738,7 @@ void unsupported_access() {
     check(rejected, "Opcode non implémenté refusé");
     rejected = false;
     try {
-        static_cast<void>(bus.peek(0x8000));
+        static_cast<void>(bus.peek(0xa000));
     } catch (const std::runtime_error&) {
         rejected = true;
     }
