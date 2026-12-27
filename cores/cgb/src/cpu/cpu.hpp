@@ -31,11 +31,22 @@ private:
     [[nodiscard]] std::uint8_t fetch8();
     [[nodiscard]] std::uint16_t fetch16();
     [[nodiscard]] std::uint16_t hl() const noexcept;
+    [[nodiscard]] std::uint16_t read_r16(unsigned index) const noexcept;
+    void write_r16(unsigned index, std::uint16_t value) noexcept;
+    [[nodiscard]] bool condition(unsigned index) const noexcept;
+    [[nodiscard]] std::uint16_t sp_plus_offset();
+    void push(std::uint16_t value);
+    [[nodiscard]] std::uint16_t pop();
+    void call(std::uint16_t address);
+    void ret();
+    void daa() noexcept;
     [[nodiscard]] std::uint8_t read_r8(unsigned index);
     void write_r8(unsigned index, std::uint8_t value);
     void alu(unsigned operation, std::uint8_t value) noexcept;
     [[nodiscard]] std::uint8_t rotate_shift(unsigned operation, std::uint8_t value) noexcept;
     void execute(std::uint8_t opcode);
+    void execute_low(std::uint8_t opcode);
+    void execute_high(std::uint8_t opcode);
     void execute_cb();
     void service_interrupt(std::uint8_t pending);
 

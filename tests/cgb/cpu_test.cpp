@@ -313,6 +313,249 @@ void accumulator_flags() {
     }
 }
 
+std::uint16_t pair_value(const CpuState& state, unsigned index) {
+    switch (index) {
+    case 0: return static_cast<std::uint16_t>(state.b * 256 + state.c);
+    case 1: return static_cast<std::uint16_t>(state.d * 256 + state.e);
+    case 2: return static_cast<std::uint16_t>(state.h * 256 + state.l);
+    default: return state.sp;
+    }
+}
+
+void word_arithmetic() {
+    for (unsigned index = 0; index < 4; ++index) {
+        const auto ld = static_cast<std::uint8_t>(1 + index * 16);
+        const auto inc = static_cast<std::uint8_t>(3 + index * 16);
+        const auto dec = static_cast<std::uint8_t>(11 + index * 16);
+        const auto add = static_cast<std::uint8_t>(9 + index * 16);
+        const std::array<std::uint8_t, 10> program{
+            0xaf, ld, 0xff, 0xff, inc, dec, 0x21, 1, 0, add
+        };
+        const auto rom = rom_with(program);
+        InterruptController interrupts;
+        Bus bus(rom, interrupts);
+        Cpu cpu(bus, interrupts);
+        static_cast<void>(cpu.step());
+        check(cpu.step() == 3 && pair_value(cpu.state(), index) == 0xffff, "LD r16");
+        check(cpu.step() == 2 && pair_value(cpu.state(), index) == 0, "INC r16 débordement");
+        check(cpu.step() == 2 && pair_value(cpu.state(), index) == 0xffff, "DEC r16 débordement");
+        check(cpu.state().f == 0x80, "INC/DEC r16 conserve les drapeaux");
+        static_cast<void>(cpu.step());
+        check(cpu.step() == 2 && pair_value(cpu.state(), 2) == (index == 2 ? 2 : 0), "ADD HL,r16");
+        check(cpu.state().f == (index == 2 ? 0x80 : 0xb0), "ADD HL drapeaux");
+    }
+}
+
+void signed_sp() {
+    struct Case { std::uint16_t sp; std::uint8_t offset; std::uint16_t result; std::uint8_t flags; };
+    constexpr std::array cases{
+        Case{0xffff, 1, 0, 0x30}, Case{0, 0xff, 0xffff, 0},
+        Case{0x0001, 0xff, 0, 0x30}, Case{0x00f0, 0x10, 0x0100, 0x10},
+        Case{0x000f, 1, 0x0010, 0x20}, Case{0xff80, 0x80, 0xff00, 0x10}
+    };
+    for (const auto& test : cases) {
+        for (const auto opcode : {0xe8, 0xf8}) {
+            const std::array<std::uint8_t, 6> program{
+                0xaf, 0x31, static_cast<std::uint8_t>(test.sp),
+                static_cast<std::uint8_t>(test.sp >> 8), static_cast<std::uint8_t>(opcode), test.offset
+            };
+            const auto rom = rom_with(program);
+            InterruptController interrupts;
+            Bus bus(rom, interrupts);
+            Cpu cpu(bus, interrupts);
+            static_cast<void>(cpu.step());
+            static_cast<void>(cpu.step());
+            check(cpu.step() == (opcode == 0xe8 ? 4u : 3u), "SP+e8 cycles");
+            check(cpu.state().sp == (opcode == 0xe8 ? test.result : test.sp), "SP+e8 SP");
+            check(pair_value(cpu.state(), 2) == (opcode == 0xf8 ? test.result : 0), "SP+e8 HL");
+            check(cpu.state().f == test.flags, "SP+e8 drapeaux");
+        }
+    }
+}
+
+void indirect_loads() {
+    constexpr std::array<std::uint8_t, 37> program{
+        0x01, 0x00, 0xc0, 0x11, 0x01, 0xc0, 0x21, 0x02, 0xc0,
+        0x3e, 0x41, 0x02, 0x12, 0x22, 0x32, 0x0a, 0x1a, 0x2a, 0x3a,
+        0x31, 0x34, 0x12, 0x08, 0x04, 0xc0, 0xf9,
+        0x0e, 0x80, 0xe2, 0xaf, 0xf2, 0xe0, 0x81, 0xaf, 0xf0, 0x81, 0x00
+    };
+    const auto rom = rom_with(program);
+    InterruptController interrupts;
+    Bus bus(rom, interrupts);
+    Cpu cpu(bus, interrupts);
+    for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
+    for (int i = 0; i < 4; ++i) check(cpu.step() == 2, "LD indirect écriture cycles");
+    for (unsigned index = 0; index < 4; ++index)
+        check(bus.peek(static_cast<std::uint16_t>(0xc000 + index)) == 0x41, "LD indirect mémoire");
+    check(pair_value(cpu.state(), 2) == 0xc002, "HL après écritures HLI/HLD");
+    for (int i = 0; i < 4; ++i) {
+        check(cpu.step() == 2 && cpu.state().a == 0x41, "LD indirect lecture");
+    }
+    check(pair_value(cpu.state(), 2) == 0xc002, "HL après lectures HLI/HLD");
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 5 && bus.peek(0xc004) == 0x34 && bus.peek(0xc005) == 0x12, "LD [n16],SP");
+    check(cpu.step() == 2 && cpu.state().sp == 0xc002, "LD SP,HL");
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 2 && bus.peek(0xff80) == 0x41, "LDH [C],A");
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 2 && cpu.state().a == 0x41, "LDH A,[C]");
+    check(cpu.step() == 3 && bus.peek(0xff81) == 0x41, "LDH [n8],A");
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 3 && cpu.state().a == 0x41, "LDH A,[n8]");
+}
+
+void stack_pairs() {
+    for (unsigned index = 0; index < 4; ++index) {
+        const std::array<std::uint8_t, 11> program{
+            0x31, 0xfe, 0xff, 0x3e, 0x12, 0x37,
+            static_cast<std::uint8_t>(index == 3 ? 0x01 : 1 + index * 16), 0x67, 0x89,
+            static_cast<std::uint8_t>(5 + 0xc0 + index * 16),
+            static_cast<std::uint8_t>(1 + 0xc0 + index * 16)
+        };
+        const auto rom = rom_with(program);
+        InterruptController interrupts;
+        Bus bus(rom, interrupts);
+        Cpu cpu(bus, interrupts);
+        for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
+        check(cpu.step() == 4 && cpu.state().sp == 0xfffc, "PUSH cycles et SP");
+        check(bus.peek(0xfffc) == (index == 3 ? 0x10 : 0x67) &&
+              bus.peek(0xfffd) == (index == 3 ? 0x12 : 0x89), "PUSH ordre des octets");
+        bus.write_mcycle(0xfffc, 0x5f);
+        bus.write_mcycle(0xfffd, 0xab);
+        check(cpu.step() == 3 && cpu.state().sp == 0xfffe, "POP cycles et SP");
+        if (index == 3) check(cpu.state().a == 0xab && cpu.state().f == 0x50, "POP AF masque F");
+        else check(pair_value(cpu.state(), index) == 0xab5f && cpu.state().f == 0x10, "POP paire");
+    }
+}
+
+void conditional_flow() {
+    for (unsigned cond = 0; cond < 4; ++cond) {
+        for (const bool taken : {false, true}) {
+            const bool set = taken == ((cond & 1u) != 0);
+            const bool z = cond < 2 && set;
+            const bool carry = cond >= 2 && set;
+            for (unsigned kind = 0; kind < 4; ++kind) {
+                constexpr std::array<unsigned, 4> opcodes{0x20, 0xc2, 0xc4, 0xc0};
+                const std::array<std::uint8_t, 10> program{
+                    0x31, 0xfc, 0xff, 0x3e, 1,
+                    static_cast<std::uint8_t>(z ? 0xaf : 0xb7),
+                    static_cast<std::uint8_t>(carry ? 0x37 : 0x00),
+                    static_cast<std::uint8_t>(opcodes[kind] + cond * 8), 0x20, 0x01
+                };
+                const auto rom = rom_with(program);
+                InterruptController interrupts;
+                Bus bus(rom, interrupts);
+                Cpu cpu(bus, interrupts);
+                bus.write_mcycle(0xfffc, 0x34);
+                bus.write_mcycle(0xfffd, 0x12);
+                for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
+                constexpr std::array<unsigned, 4> yes{3, 4, 6, 5};
+                constexpr std::array<unsigned, 4> no{2, 3, 3, 2};
+                constexpr std::array<std::uint16_t, 4> targets{0x129, 0x120, 0x120, 0x1234};
+                constexpr std::array<std::uint16_t, 4> next{0x109, 0x10a, 0x10a, 0x108};
+                check(cpu.step() == (taken ? yes[kind] : no[kind]), "Saut conditionnel cycles");
+                check(cpu.state().pc == (taken ? targets[kind] : next[kind]), "Saut conditionnel PC");
+                const auto sp = taken && kind == 2 ? 0xfffa : taken && kind == 3 ? 0xfffe : 0xfffc;
+                check(cpu.state().sp == sp, "Saut conditionnel SP");
+                if (taken && kind == 2)
+                    check(bus.peek(0xfffa) == 0x0a && bus.peek(0xfffb) == 1, "CALL conditionnel pile");
+            }
+        }
+    }
+}
+
+void unconditional_flow() {
+    constexpr std::array<std::uint8_t, 12> program{
+        0x31, 0xfe, 0xff, 0xcd, 0x20, 0x01, 0x18, 2, 0xd3, 0xd3, 0xc3, 0x30
+    };
+    auto rom = rom_with(program);
+    rom[0x10c] = 1;
+    rom[0x120] = 0xc9;
+    rom[0x130] = 0x21;
+    rom[0x131] = 0x40;
+    rom[0x132] = 1;
+    rom[0x133] = 0xe9;
+    InterruptController interrupts;
+    Bus bus(rom, interrupts);
+    Cpu cpu(bus, interrupts);
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 6 && cpu.state().pc == 0x120 && cpu.state().sp == 0xfffc, "CALL");
+    check(bus.peek(0xfffc) == 6 && bus.peek(0xfffd) == 1, "CALL pile");
+    check(cpu.step() == 4 && cpu.state().pc == 0x106 && cpu.state().sp == 0xfffe, "RET");
+    check(cpu.step() == 3 && cpu.state().pc == 0x10a, "JR");
+    check(cpu.step() == 4 && cpu.state().pc == 0x130, "JP");
+    static_cast<void>(cpu.step());
+    check(cpu.step() == 1 && cpu.state().pc == 0x140, "JP HL");
+    for (unsigned i = 0; i < 8; ++i) {
+        const std::array<std::uint8_t, 4> rst{0x31, 0xfe, 0xff, static_cast<std::uint8_t>(0xc7 + i * 8)};
+        const auto rst_rom = rom_with(rst);
+        InterruptController irq;
+        Bus memory(rst_rom, irq);
+        Cpu core(memory, irq);
+        static_cast<void>(core.step());
+        check(core.step() == 4 && core.state().pc == i * 8 && core.state().sp == 0xfffc, "RST");
+        check(memory.peek(0xfffc) == 4 && memory.peek(0xfffd) == 1, "RST pile");
+    }
+}
+
+void decimal_adjust() {
+    const auto bcd = [](int value) {
+        return static_cast<std::uint8_t>(16 * (value / 10) + value % 10);
+    };
+    for (int lhs = 0; lhs < 100; ++lhs) {
+        for (int rhs = 0; rhs < 100; ++rhs) {
+            for (const bool subtract : {false, true}) {
+                for (const bool carry : {false, true}) {
+                    const std::array<std::uint8_t, 6> program{
+                        static_cast<std::uint8_t>(carry ? 0x37 : 0), 0x3e, bcd(lhs),
+                        static_cast<std::uint8_t>(subtract ? 0xde : 0xce), bcd(rhs), 0x27
+                    };
+                    const auto rom = rom_with(program);
+                    InterruptController irq;
+                    Bus bus(rom, irq);
+                    Cpu cpu(bus, irq);
+                    for (int i = 0; i < 3; ++i) static_cast<void>(cpu.step());
+                    const int raw = lhs + (subtract ? -rhs - carry : rhs + carry);
+                    const int result = (raw + 200) % 100;
+                    const auto flags = static_cast<std::uint8_t>((result == 0 ? 0x80 : 0) |
+                        (subtract ? 0x40 : 0) | (raw < 0 || raw > 99 ? 0x10 : 0));
+                    check(cpu.step() == 1 && cpu.state().a == bcd(result) && cpu.state().f == flags,
+                          "DAA addition/soustraction BCD");
+                }
+            }
+        }
+    }
+}
+
+void opcode_coverage() {
+    constexpr std::array<unsigned, 13> rejected{
+        0x10, 0x76, 0xd3, 0xdb, 0xdd, 0xe3, 0xe4, 0xeb, 0xec, 0xed, 0xf4, 0xfc, 0xfd
+    };
+    for (unsigned opcode = 0; opcode < 256; ++opcode) {
+        const std::array<std::uint8_t, 17> program{
+            0x01, 0x80, 0xc0, 0x11, 0x00, 0xc1, 0x21, 0x00, 0xc2,
+            0x31, 0xfc, 0xff, 0x3e, 0x40,
+            static_cast<std::uint8_t>(opcode), 0x80, 0xc0
+        };
+        const auto rom = rom_with(program);
+        InterruptController irq;
+        Bus bus(rom, irq);
+        Cpu cpu(bus, irq);
+        for (int i = 0; i < 5; ++i) static_cast<void>(cpu.step());
+        bool refused = false;
+        try {
+            static_cast<void>(cpu.step());
+        } catch (const std::runtime_error&) {
+            refused = true;
+        }
+        if (refused != (std::find(rejected.begin(), rejected.end(), opcode) != rejected.end())) {
+            std::cerr << "Opcode principal " << opcode << '\n';
+            check(false, "Couverture des opcodes principaux");
+        }
+    }
+}
+
 void unsupported_access() {
     constexpr std::array<std::uint8_t, 1> program{0xd3};
     const auto rom = rom_with(program);
@@ -349,6 +592,14 @@ int main() {
     load_matrix();
     inc_dec_matrix();
     accumulator_flags();
+    word_arithmetic();
+    signed_sp();
+    indirect_loads();
+    stack_pairs();
+    conditional_flow();
+    unconditional_flow();
+    decimal_adjust();
+    opcode_coverage();
     unsupported_access();
-    std::cout << "CGB: programme, 33 M-cycles, IRQ, réexécution, matrices 8 bits et CB, refus OK\n";
+    std::cout << "CGB: programme, 33 M-cycles, IRQ, réexécution, matrices 8 bits et CB, 16 bits, pile, contrôle, DAA, couverture OK\n";
 }

@@ -2,7 +2,7 @@
 
 Le CPU SM83 de RavenHybride est un interpréteur en cours de développement. La première tranche exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
 
-- CPU : NOP, matrices LD r8/r8 et LD r8/n8 (dont [HL]), ALU 8 bits avec registre, mémoire ou immédiat, INC/DEC r8, rotations de A, CPL, SCF, CCF, 256 instructions CB, chargements SP/HL et A via adresse absolue, JR NZ, DI, EI et RETI. DAA, les autres instructions 16 bits et de contrôle de flux, HALT et STOP restent à compléter.
+- CPU : 242 instructions non préfixées ordinaires et préfixe CB (243 opcodes principaux acceptés), totalité des 256 opcodes CB. HALT et STOP restent à implémenter. Les onze opcodes invalides sont refusés explicitement plutôt que de simuler le verrouillage matériel.
 - Bus : ROM fixe, WRAM avec miroir et banques 0/1 fixes, HRAM, IE et IF. Les autres régions et écritures de cartouche sont explicitement refusées.
 - Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Vitesse normale uniquement.
 - Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. Les changements de requêtes pendant un accès, le HALT bug, STOP et la double vitesse ne sont pas encore modélisés.
@@ -41,4 +41,12 @@ Les champs d'opcode sélectionnent les registres et [HL] sans tables générées
 
 Tests synthétiques ajoutés : 1024 scénarios CB (256 opcodes sur quatre vecteurs), 72 formes ALU (registres, [HL], immédiat), 9 cas de limites ALU, les 63 transferts de la matrice LD, les 16 formes INC/DEC, et les rotations de A ainsi que CPL, SCF et CCF. Les attentes vérifient les résultats, les drapeaux et les M-cycles. La régression originale de 33 M-cycles reste inchangée.
 
-Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs ; les tests passent également avec ASan et UBSan (detect_leaks=0 pour la même restriction que précédemment). La CI multiplateforme de cette extension reste à confirmer. Aucune validation sur ROM externe ni sur matériel CGB réel à ce stade.
+Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs ; les tests passent également avec ASan et UBSan (detect_leaks=0 pour la même restriction que précédemment). La [CI 52098697072](https://github.com/GhostPunishR/RavenHybride/actions/runs/52098697072) confirme Linux, Windows et Android (compilation uniquement) ; macOS reste en attente au moment de ce relevé. Aucune validation sur ROM externe ni sur matériel CGB réel à ce stade.
+
+## Extension des instructions ordinaires (phase 2)
+
+Le décodage des deux blocs restants utilise les champs d'opcode pour LD/INC/DEC r16, ADD HL, transferts indirects via BC/DE/HL et conditions NZ/Z/NC/C. Les accès de pile PUSH/POP, CALL/RET, RST et les interruptions partagent les mêmes primitives de lecture et écriture cadencées. Les transferts LDH utilisent le bus existant : seules les adresses déjà gérées par le bus sont accessibles. DAA, ADD SP,e8 et LD HL,SP+e8 calculent leurs drapeaux à partir des opérandes d'origine. Les méthodes correspondantes de RavenCore (même commit que ci-dessus) ont été examinées et adaptées sans importer son moteur.
+
+La couverture synthétique parcourt les 256 opcodes principaux, dont 243 acceptés, deux différés (HALT et STOP) et onze invalides. Elle ne constitue pas un test exhaustif de chaque état et chaque cycle. Les tests ciblés couvrent les paires 16 bits, les débordements SP signés, les transferts indirects, la pile (ordre des octets et masque POP AF), 32 formes conditionnelles prises/non prises, les huit RST, CALL/RET et JP, ainsi que 40000 scénarios DAA sur des opérandes BCD valides avec et sans retenue. Les états DAA arbitraires hors BCD valide et les interactions fines des interruptions avec les accès restent à vérifier.
+
+Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs, tests réussis ; ASan et UBSan réussis avec detect_leaks=0. La revue indépendante n'a relevé aucun défaut majeur. CI de cette tranche à confirmer. Prochaine étape : HALT, réveil, HALT bug, STOP et double vitesse, en coordination avec le bus et les horloges CGB.

@@ -28,6 +28,77 @@ std::uint16_t Cpu::hl() const noexcept {
     return static_cast<std::uint16_t>((state_.h << 8) | state_.l);
 }
 
+std::uint16_t Cpu::read_r16(unsigned index) const noexcept {
+    switch (index) {
+    case 0: return static_cast<std::uint16_t>((state_.b << 8) | state_.c);
+    case 1: return static_cast<std::uint16_t>((state_.d << 8) | state_.e);
+    case 2: return hl();
+    default: return state_.sp;
+    }
+}
+
+void Cpu::write_r16(unsigned index, std::uint16_t value) noexcept {
+    const auto high = static_cast<std::uint8_t>(value >> 8);
+    const auto low = static_cast<std::uint8_t>(value);
+    switch (index) {
+    case 0: state_.b = high; state_.c = low; return;
+    case 1: state_.d = high; state_.e = low; return;
+    case 2: state_.h = high; state_.l = low; return;
+    default: state_.sp = value; return;
+    }
+}
+
+bool Cpu::condition(unsigned index) const noexcept {
+    const auto flag = (index & 2u) != 0 ? carry_flag : zero_flag;
+    return ((state_.f & flag) != 0) == ((index & 1u) != 0);
+}
+
+std::uint16_t Cpu::sp_plus_offset() {
+    const auto offset = fetch8();
+    const auto sp = state_.sp;
+    state_.f = static_cast<std::uint8_t>(
+        ((sp & 15) + (offset & 15) > 15 ? half_carry_flag : 0) |
+        ((sp & 255) + offset > 255 ? carry_flag : 0));
+    return static_cast<std::uint16_t>(static_cast<int>(sp) + static_cast<std::int8_t>(offset));
+}
+
+void Cpu::push(std::uint16_t value) {
+    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(value >> 8));
+    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(value));
+}
+
+std::uint16_t Cpu::pop() {
+    const auto low = bus_.read_mcycle(state_.sp++);
+    const auto high = bus_.read_mcycle(state_.sp++);
+    return static_cast<std::uint16_t>(low | (high << 8));
+}
+
+void Cpu::call(std::uint16_t address) {
+    bus_.idle_mcycle();
+    push(state_.pc);
+    state_.pc = address;
+}
+
+void Cpu::ret() {
+    const auto target = pop();
+    bus_.idle_mcycle();
+    state_.pc = target;
+}
+
+void Cpu::daa() noexcept {
+    const bool subtract = (state_.f & subtract_flag) != 0;
+    const bool half = (state_.f & half_carry_flag) != 0;
+    bool carry = (state_.f & carry_flag) != 0;
+    int adjustment = half || (!subtract && (state_.a & 15) > 9) ? 6 : 0;
+    if (carry || (!subtract && state_.a > 0x99)) {
+        adjustment += 0x60;
+        carry = true;
+    }
+    state_.a = static_cast<std::uint8_t>(state_.a + (subtract ? -adjustment : adjustment));
+    state_.f = static_cast<std::uint8_t>((state_.a == 0 ? zero_flag : 0) |
+        (subtract ? subtract_flag : 0) | (carry ? carry_flag : 0));
+}
+
 std::uint64_t Cpu::step() {
     const auto before = bus_.mcycles();
     const auto pending = interrupts_.pending();
@@ -154,53 +225,134 @@ void Cpu::execute(std::uint8_t opcode) {
         write_r8(index, result);
         return;
     }
-    switch (opcode) {
-    case 0x00: return; // NOP
-    case 0x20: { // JR NZ,e8
+    if (opcode < 0x40) execute_low(opcode);
+    else if (opcode >= 0xc0) execute_high(opcode);
+    else throw std::runtime_error("HALT SM83 non implémenté");
+}
+
+void Cpu::execute_low(std::uint8_t opcode) {
+    const auto index = (opcode >> 4) & 3u;
+    if ((opcode & 0x0f) == 1) {
+        write_r16(index, fetch16());
+        return;
+    }
+    if ((opcode & 7) == 3) {
+        const auto value = read_r16(index);
+        bus_.idle_mcycle();
+        write_r16(index, static_cast<std::uint16_t>(value + ((opcode & 8) != 0 ? -1 : 1)));
+        return;
+    }
+    if ((opcode & 15) == 9) {
+        const unsigned lhs = hl();
+        const unsigned rhs = read_r16(index);
+        const auto sum = lhs + rhs;
+        bus_.idle_mcycle();
+        state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) |
+            ((lhs & 0xfff) + (rhs & 0xfff) > 0xfff ? half_carry_flag : 0) |
+            (sum > 0xffff ? carry_flag : 0));
+        write_r16(2, static_cast<std::uint16_t>(sum));
+        return;
+    }
+    if ((opcode & 7) == 2) {
+        const auto address = read_r16(index == 3 ? 2 : index);
+        if ((opcode & 8) != 0) state_.a = bus_.read_mcycle(address);
+        else bus_.write_mcycle(address, state_.a);
+        if (index >= 2) write_r16(2, static_cast<std::uint16_t>(address + (index == 2 ? 1 : -1)));
+        return;
+    }
+    if (opcode == 0x18 || (opcode & 0xe7) == 0x20) {
         const auto offset = static_cast<std::int8_t>(fetch8());
-        if ((state_.f & zero_flag) == 0) {
+        if (opcode == 0x18 || condition((opcode >> 3) & 3u)) {
             bus_.idle_mcycle();
             state_.pc = static_cast<std::uint16_t>(static_cast<int>(state_.pc) + offset);
         }
         return;
     }
-    case 0x21: {
-        const auto value = fetch16();
-        state_.h = static_cast<std::uint8_t>(value >> 8);
-        state_.l = static_cast<std::uint8_t>(value);
-        return;
-    }
-    case 0x31: state_.sp = fetch16(); return;
+    switch (opcode) {
+    case 0x00: return;
     case 0x07: case 0x0f: case 0x17: case 0x1f:
         state_.a = rotate_shift((opcode >> 3) & 3u, state_.a);
-        state_.f &= carry_flag; // Les rotations sans préfixe CB effacent Z.
+        state_.f &= carry_flag;
         return;
+    case 0x08: {
+        const auto address = fetch16();
+        bus_.write_mcycle(address, static_cast<std::uint8_t>(state_.sp));
+        bus_.write_mcycle(static_cast<std::uint16_t>(address + 1), static_cast<std::uint8_t>(state_.sp >> 8));
+        return;
+    }
+    case 0x27: daa(); return;
     case 0x2f: state_.a = static_cast<std::uint8_t>(~state_.a); state_.f |= subtract_flag | half_carry_flag; return;
     case 0x37: state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) | carry_flag); return;
     case 0x3f: state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) | ((state_.f ^ carry_flag) & carry_flag)); return;
-    case 0xcb: execute_cb(); return;
-    case 0xd9: { // RETI
-        const auto low = bus_.read_mcycle(state_.sp++);
-        const auto high = bus_.read_mcycle(state_.sp++);
+    default: throw std::runtime_error("STOP SM83 non implémenté");
+    }
+}
+
+void Cpu::execute_high(std::uint8_t opcode) {
+    const auto index = (opcode >> 4) & 3u;
+    if ((opcode & 0xcf) == 0xc1) {
+        const auto value = pop();
+        if (index == 3) {
+            state_.a = static_cast<std::uint8_t>(value >> 8);
+            state_.f = static_cast<std::uint8_t>(value & 0xf0);
+        } else write_r16(index, value);
+        return;
+    }
+    if ((opcode & 0xcf) == 0xc5) {
         bus_.idle_mcycle();
-        state_.pc = static_cast<std::uint16_t>(low | (high << 8));
-        state_.ime = true;
-        state_.ei_pending = false;
+        push(index == 3 ? static_cast<std::uint16_t>((state_.a << 8) | state_.f) : read_r16(index));
         return;
     }
-    case 0xea: {
+    if ((opcode & 0xc7) == 0xc7) {
+        call(static_cast<std::uint16_t>(opcode & 0x38));
+        return;
+    }
+    if ((opcode & 0xe7) == 0xc0) {
+        bus_.idle_mcycle();
+        if (condition((opcode >> 3) & 3u)) ret();
+        return;
+    }
+    if (opcode == 0xc3 || (opcode & 0xe7) == 0xc2) {
         const auto address = fetch16();
-        bus_.write_mcycle(address, state_.a);
+        if (opcode == 0xc3 || condition((opcode >> 3) & 3u)) {
+            bus_.idle_mcycle();
+            state_.pc = address;
+        }
         return;
     }
+    if (opcode == 0xcd || (opcode & 0xe7) == 0xc4) {
+        const auto address = fetch16();
+        if (opcode == 0xcd || condition((opcode >> 3) & 3u)) call(address);
+        return;
+    }
+    switch (opcode) {
+    case 0xc9: ret(); return;
+    case 0xcb: execute_cb(); return;
+    case 0xd9: ret(); state_.ime = true; state_.ei_pending = false; return;
+    case 0xe0: bus_.write_mcycle(static_cast<std::uint16_t>(0xff00u + fetch8()), state_.a); return;
+    case 0xe2: bus_.write_mcycle(static_cast<std::uint16_t>(0xff00u + state_.c), state_.a); return;
+    case 0xe8: {
+        const auto value = sp_plus_offset();
+        bus_.idle_mcycle();
+        bus_.idle_mcycle();
+        state_.sp = value;
+        return;
+    }
+    case 0xe9: state_.pc = hl(); return;
+    case 0xea: bus_.write_mcycle(fetch16(), state_.a); return;
+    case 0xf0: state_.a = bus_.read_mcycle(static_cast<std::uint16_t>(0xff00u + fetch8())); return;
+    case 0xf2: state_.a = bus_.read_mcycle(static_cast<std::uint16_t>(0xff00u + state_.c)); return;
     case 0xf3: state_.ime = false; state_.ei_pending = false; return;
-    case 0xfa: {
-        const auto address = fetch16();
-        state_.a = bus_.read_mcycle(address);
+    case 0xf8: {
+        const auto value = sp_plus_offset();
+        bus_.idle_mcycle();
+        write_r16(2, value);
         return;
     }
+    case 0xf9: bus_.idle_mcycle(); state_.sp = hl(); return;
+    case 0xfa: state_.a = bus_.read_mcycle(fetch16()); return;
     case 0xfb: state_.ei_pending = true; return;
-    default: throw std::runtime_error("Opcode SM83 non implémenté");
+    default: throw std::runtime_error("Opcode SM83 invalide");
     }
 }
 
@@ -231,8 +383,7 @@ void Cpu::service_interrupt(std::uint8_t pending) {
     interrupts_.acknowledge(mask);
     bus_.idle_mcycle();
     bus_.idle_mcycle();
-    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(state_.pc >> 8));
-    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(state_.pc));
+    push(state_.pc);
     bus_.idle_mcycle();
     state_.pc = static_cast<std::uint16_t>(0x40 + index * 8);
 }
