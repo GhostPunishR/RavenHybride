@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -23,6 +26,23 @@ public:
         if (accessible) bytes_[index_ & 0x3f] = value;
         if ((index_ & 0x80) != 0)
             index_ = static_cast<std::uint8_t>(0x80u | ((index_ + 1u) & 0x3fu));
+    }
+
+    static constexpr std::size_t snapshot_size = 66;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = index_;
+        std::copy(bytes_.begin(), bytes_.end(), bytes.begin() + 2);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || (bytes[1] & 0x40) != 0)
+            return false;
+        index_ = bytes[1];
+        std::copy(bytes.begin() + 2, bytes.end(), bytes_.begin());
+        return true;
     }
 
 private:

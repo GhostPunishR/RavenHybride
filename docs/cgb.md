@@ -685,3 +685,28 @@ La taille exacte, la version, les bits réservés de sélection et la valeur boo
 Preuves : cgb_joypad_state vérifie le format exact, le profil post-boot, les rejets atomiques, les 2048 combinaisons de sélection, de touches et de réveil, les fronts après restauration, la consommation unique du réveil et la reprise conjointe CPU/IRQ/horloges/JOYP pendant STOP avec appui masqué et appui fugitif relâché après acquittement de IF. L'import n'altère ni la mémoire ni les cycles du bus. Les 34 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : états instantanés PPU par sous-ensembles, en commençant par LCD/STAT et les palettes, puis les fetchers et FIFO BG/OBJ, le rendu et l'APU avant la restauration complète de la machine.
+
+## État instantané LCD/STAT et palettes CGB v1 (phase 2)
+
+La [CI 52188922559](https://github.com/GhostPunishR/RavenHybride/actions/runs/52188922559) du bloc JOYP a réussi sur Linux et en compilation Android ; Windows et macOS restent à confirmer.
+
+`Bus::export_lcd_palette_state` et `import_lcd_palette_state` échangent ensemble les registres de balayage LCD et les deux RAM de palettes, dans un bloc fixe de `Bus::lcd_palette_snapshot_size` (141 octets) : version bus 1, bloc LCD v1 (8 octets), puis les blocs BG et OBJ v1 (66 octets chacun).
+
+| Octets du bloc bus | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-8 | LCD : version, LCDC, sélections STAT (bits 3-6), LYC, ligne interne (0 à 153), dot uint16 LE (0 à 455), flags (bit 0 dessin terminé, bit 1 ligne STAT mémorisée) |
+| 9-74 | Palette BG : version, index brut BCPS (bit 6 réservé à zéro), 64 octets de RAM |
+| 75-140 | Palette OBJ : version, index brut OCPS (bit 6 réservé à zéro), 64 octets de RAM |
+
+Le mode LCD et LY visible sont dérivés de l'état de balayage, notamment LY=0 à partir du dot 4 de la ligne interne 153. Le marqueur de fin de dessin ne peut être présent que sur une ligne visible, LCD actif, après le début du mode 3. Le signal STAT restauré doit correspondre à la combinaison de sources du modèle : le calcul est commun avec le chemin normal de mise à jour. L'import vérifie les contraintes sur un état LCD temporaire, sans appeler write_control, update_stat ni déclencher d'IRQ ou de notification HBlank. La restauration du niveau STAT haut après acquittement de IF ne génère donc pas de nouvelle requête.
+
+Les palettes conservent leur auto-incrément et tous les octets bruts, même le bit haut non utilisé par le RGB555. L'import ne passe pas par les registres d'accès palette. Le bus valide d'abord les deux petits états temporaires de palette, puis l'import atomique du LCD, avant de remplacer les palettes. Toute taille, version, valeur réservée ou incohérence est refusée sans mutation des trois composants.
+
+Ces blocs ne contiennent ni VRAM/OAM (bloc mémoire), ni registres de défilement/fenêtre, compteurs de trames, framebuffer ou états des fetchers et FIFO (futurs blocs de rendu). Le moteur graphique n'est pas réinitialisé par l'import LCD/palettes. Une reprise à une frontière de step() exige donc un pipeline déjà équivalent ou sa future restauration conjointe ; les dépendances temporelles avec les DMA et les IRQ restent également à traiter au niveau machine.
+
+[RavenCore 473eeb0, ppu_state.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/ppu/ppu_state.hpp) consulté pour l'inventaire des registres, lignes, dot, signal STAT et RAM couleur persistés. Nouveau format adapté au découpage LCD/palettes/rendu de RavenHybride, sans reprise de ses états matériels non implémentés.
+
+Preuves : cgb_lcd_palette_state contrôle les formats, le profil post-boot, les rejets atomiques des trois sous-blocs, les modes LCD 2/3/0/1, le maintien STAT haut sans requête supplémentaire, le HBlank au dot impair et la dernière ligne VBlank à LY=0, ainsi que l'auto-incrément et l'intégralité des palettes. Deux LCD rejouent leur balayage au dot près et deux bus dont les pipelines sont équivalents poursuivent le rendu de manière identique après restauration LCD/palettes. Les 35 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : sauvegarde du fetcher BG/fenêtre et de sa FIFO, puis fetcher OBJ, état du rendu et framebuffer avant l'APU et la restauration complète de la machine.

@@ -76,6 +76,27 @@ bool Bus::import_dma_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
+bool Bus::export_lcd_palette_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != lcd_palette_snapshot_size) return false;
+    bytes[0] = 1;
+    return lcd_.export_state(bytes.subspan(1, Lcd::snapshot_size)) &&
+           bg_palette_.export_state(bytes.subspan(1 + Lcd::snapshot_size, PaletteRam::snapshot_size)) &&
+           obj_palette_.export_state(bytes.last(PaletteRam::snapshot_size));
+}
+
+bool Bus::import_lcd_palette_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != lcd_palette_snapshot_size || bytes[0] != 1) return false;
+    auto bg = bg_palette_;
+    auto obj = obj_palette_;
+    // Valider les deux palettes avant l'import atomique du LCD.
+    if (!bg.import_state(bytes.subspan(1 + Lcd::snapshot_size, PaletteRam::snapshot_size)) ||
+        !obj.import_state(bytes.last(PaletteRam::snapshot_size)) ||
+        !lcd_.import_state(bytes.subspan(1, Lcd::snapshot_size))) return false;
+    bg_palette_ = bg;
+    obj_palette_ = obj;
+    return true;
+}
+
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
     const auto offset = static_cast<unsigned>(address & 0x1fff);
     if (offset < 0x1000) return offset;

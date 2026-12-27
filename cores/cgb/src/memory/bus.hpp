@@ -110,6 +110,11 @@ public:
         return joypad_.import_state(bytes);
     }
 
+    // LCD et palettes uniquement : le pipeline graphique reste dans le rendu.
+    static constexpr std::size_t lcd_palette_snapshot_size = 1 + Lcd::snapshot_size + 2 * PaletteRam::snapshot_size;
+    [[nodiscard]] bool export_lcd_palette_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_lcd_palette_state(std::span<const std::uint8_t> bytes) noexcept;
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

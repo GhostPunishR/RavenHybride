@@ -133,3 +133,7 @@ add_test(NAME cgb_dma_state COMMAND cgb_dma_state_test)
 add_executable(cgb_joypad_state_test joypad_state_test.cpp)
 target_link_libraries(cgb_joypad_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_joypad_state COMMAND cgb_joypad_state_test)
+
+add_executable(cgb_lcd_palette_state_test lcd_palette_state_test.cpp)
+target_link_libraries(cgb_lcd_palette_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_lcd_palette_state COMMAND cgb_lcd_palette_state_test)

@@ -2,7 +2,9 @@
 
 #include "interrupts/interrupt_controller.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -74,12 +76,49 @@ public:
         return false;
     }
 
+    static constexpr std::size_t snapshot_size = 8;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = control_;
+        bytes[2] = selects_;
+        bytes[3] = compare_;
+        bytes[4] = line_;
+        bytes[5] = static_cast<std::uint8_t>(dot_);
+        bytes[6] = static_cast<std::uint8_t>(dot_ >> 8);
+        bytes[7] = static_cast<std::uint8_t>((drawing_done_ ? 1u : 0u) | (stat_line_ ? 2u : 0u));
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || (bytes[2] & 0x87) != 0 ||
+            bytes[4] > 153 || bytes[7] > 3) return false;
+        Lcd next(interrupts_);
+        next.control_ = bytes[1]; next.selects_ = bytes[2]; next.compare_ = bytes[3];
+        next.line_ = bytes[4];
+        next.dot_ = static_cast<unsigned>(bytes[5]) | (static_cast<unsigned>(bytes[6]) << 8);
+        next.drawing_done_ = (bytes[7] & 1u) != 0;
+        next.stat_line_ = (bytes[7] & 2u) != 0;
+        if (next.dot_ >= 456 || (!next.enabled() && (next.dot_ != 0 || next.line_ != 0)) ||
+            (next.drawing_done_ && (!next.enabled() || next.line_ >= 144 || next.dot_ <= 80)) ||
+            next.stat_line_ != next.stat_signal()) return false;
+        // Affectation directe : un niveau STAT restauré ne constitue pas un nouveau front.
+        control_ = next.control_; selects_ = next.selects_; compare_ = next.compare_;
+        line_ = next.line_; dot_ = next.dot_;
+        drawing_done_ = next.drawing_done_; stat_line_ = next.stat_line_;
+        return true;
+    }
+
 private:
-    void update_stat() noexcept {
+    [[nodiscard]] bool stat_signal() const noexcept {
         const auto current = mode();
         const bool mode_source = current != Mode::drawing &&
             (selects_ & (8u << static_cast<unsigned>(current))) != 0;
-        const bool next = enabled() && (mode_source || ((selects_ & 0x40) != 0 && ly() == compare_));
+        return enabled() && (mode_source || ((selects_ & 0x40) != 0 && ly() == compare_));
+    }
+
+    void update_stat() noexcept {
+        const bool next = stat_signal();
         if (next && !stat_line_) interrupts_.request(2);
         stat_line_ = next;
     }
