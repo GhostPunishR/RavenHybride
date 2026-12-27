@@ -2,8 +2,55 @@
 
 namespace ravenhybride::cgb {
 
+bool BgFetcher::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = static_cast<std::uint8_t>(stage_);
+    bytes[2] = static_cast<std::uint8_t>(phase_);
+    bytes[3] = static_cast<std::uint8_t>(count_);
+    for (unsigned i = 0; i < 4; ++i)
+        bytes[4 + i] = static_cast<std::uint8_t>(tile_number_ >> (8u * i));
+    bytes[8] = static_cast<std::uint8_t>(offset_);
+    bytes[9] = static_cast<std::uint8_t>(offset_ >> 8);
+    bytes[10] = static_cast<std::uint8_t>(attributes_);
+    bytes[11] = static_cast<std::uint8_t>(low_);
+    bytes[12] = static_cast<std::uint8_t>(high_);
+    for (unsigned i = 0; i < fifo_.size(); ++i) {
+        const auto pixel = i < count_ ? fifo_[(head_ + i) & 15u] : Pixel{};
+        bytes[13 + 2 * i] = static_cast<std::uint8_t>(pixel.index);
+        bytes[14 + 2 * i] = static_cast<std::uint8_t>(pixel.attributes);
+    }
+    return true;
+}
+
+bool BgFetcher::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1 ||
+        bytes[1] > static_cast<std::uint8_t>(Stage::sleep) || bytes[2] > 1 ||
+        bytes[3] > fifo_.size()) return false;
+    const auto stage = static_cast<Stage>(bytes[1]);
+    if (stage == Stage::push && bytes[2] != 0) return false;
+    const auto offset = static_cast<unsigned>(bytes[8]) | (static_cast<unsigned>(bytes[9]) << 8);
+    if (offset > 0x17fe || (offset & 1u) != 0) return false;
+    std::array<Pixel, 16> fifo{};
+    for (unsigned i = 0; i < fifo.size(); ++i) {
+        const auto index = bytes[13 + 2 * i], attributes = bytes[14 + 2 * i];
+        if (index > 3 || (i >= bytes[3] && (index != 0 || attributes != 0))) return false;
+        fifo[i] = {index, attributes};
+    }
+    std::uint32_t tile{};
+    for (unsigned i = 0; i < 4; ++i)
+        tile |= static_cast<std::uint32_t>(bytes[4 + i]) << (8u * i);
+    // Le placement physique dans l'anneau est dérivé, la FIFO logique reste identique.
+    fifo_ = fifo;
+    head_ = 0; count_ = bytes[3]; tile_number_ = tile;
+    offset_ = offset; attributes_ = bytes[10]; low_ = bytes[11]; high_ = bytes[12];
+    phase_ = bytes[2]; stage_ = stage;
+    return true;
+}
+
 void BgFetcher::reset() noexcept {
-    head_ = count_ = tile_number_ = phase_ = 0;
+    head_ = count_ = phase_ = 0;
+    tile_number_ = 0;
     stage_ = Stage::tile;
 }
 

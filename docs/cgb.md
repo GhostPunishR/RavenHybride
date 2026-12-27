@@ -710,3 +710,30 @@ Ces blocs ne contiennent ni VRAM/OAM (bloc mémoire), ni registres de défilemen
 Preuves : cgb_lcd_palette_state contrôle les formats, le profil post-boot, les rejets atomiques des trois sous-blocs, les modes LCD 2/3/0/1, le maintien STAT haut sans requête supplémentaire, le HBlank au dot impair et la dernière ligne VBlank à LY=0, ainsi que l'auto-incrément et l'intégralité des palettes. Deux LCD rejouent leur balayage au dot près et deux bus dont les pipelines sont équivalents poursuivent le rendu de manière identique après restauration LCD/palettes. Les 35 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : sauvegarde du fetcher BG/fenêtre et de sa FIFO, puis fetcher OBJ, état du rendu et framebuffer avant l'APU et la restauration complète de la machine.
+
+## État instantané fetcher BG/fenêtre et FIFO v1 (phase 2)
+
+La [CI 52189516277](https://github.com/GhostPunishR/RavenHybride/actions/runs/52189516277) du bloc LCD/palettes a réussi sur Linux et macOS et en compilation Android ; Windows reste à confirmer.
+
+`BgFetcher::export_state` et `import_state` échangent un bloc fixe de `BgFetcher::snapshot_size` (45 octets). Ce fetcher est utilisé à la fois pour le fond et pour les tuiles de la fenêtre. Format :
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-3 | Étape (0 tile, 1 low, 2 high, 3 push, 4 sleep), phase (0 ou 1), nombre de pixels utiles (0 à 16) |
+| 4-7 | Compteur de tuiles uint32 little-endian |
+| 8-9 | Offset VRAM de la ligne de tuile uint16 little-endian |
+| 10-12 | Attributs bruts, plan bas, plan haut déjà capturés |
+| 13-44 | 16 couples indice couleur (0 à 3), attributs bruts, dans l'ordre de consommation FIFO |
+
+Le compteur utilise explicitement uint32_t ; sur les compilateurs ciblés, le type unsigned précédent était déjà sur 32 bits. Le calcul du défilement et l'incrément du compteur restent inchangés. La représentation ne persiste pas la disposition physique de l'anneau FIFO : les pixels utiles sont exportés dans l'ordre de lecture avec les slots inutilisés à zéro. L'import place les pixels dans le même ordre à partir de la tête 0, sans pousser ni consommer de pixel. Deux états équivalents de la FIFO ont donc le même encodage, indépendamment de la position de la tête de l'anneau.
+
+L'import refuse les tailles ou versions inconnues, une étape ou phase invalide (push impose phase 0), un compte au-delà de 16, un offset impair ou supérieur à 17FE hexadécimal (le plan haut doit rester dans la zone des tuiles), un indice couleur supérieur à 3 et les slots inutilisés non nuls. Les attributs sont préservés intégralement, y compris les bits non utilisés par le rendu. Un bloc push avec moins de pixels qu'au moment du blocage est autorisé : des pixels peuvent avoir été consommés entre deux ticks. La validation précède toute mutation du fetcher.
+
+Le bloc contient seulement le fetcher partagé et sa FIFO, pas la VRAM ni la configuration externe des appels (carte de tuiles, coordonnées et mode d'adressage). La position de sortie, les registres de défilement/fenêtre, l'activation de fenêtre, ses compteurs et le framebuffer restent dans le moteur de rendu. Ils seront intégrés à sa restauration conjointe ; le snapshot du fetcher seul ne constitue pas un état PPU complet.
+
+[RavenCore 473eeb0, ppu_state.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/ppu/ppu_state.hpp) consulté pour les phases de fetch, les données échantillonnées et la FIFO. Nouveau format adapté à la FIFO et aux phases de deux dots de RavenHybride, sans reprise de l'ancienne architecture ni des champs non implémentés.
+
+Preuves : cgb_bg_fetcher_state contrôle les octets du format, le compteur LE, les refus atomiques de tailles, phases, offsets, indices et slots, la reprise entre la capture du plan bas et du plan haut malgré des écritures VRAM intermédiaires, le push bloqué/débloqué et l'ordre logique après bouclage de l'anneau. Le scénario BG/fenêtre restaure le fetcher à chaque dot pendant 420 dots, avec changement de carte, restart, scy simulé et consommation des pixels. Les 36 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané du fetcher OBJ, des objets sélectionnés en mode 2, de l'arbitrage et de sa FIFO, puis état complet du moteur de rendu et framebuffer.
