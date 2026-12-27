@@ -6,7 +6,7 @@
 namespace ravenhybride::cgb {
 
 Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts)
-    : interrupts_(interrupts), joypad_(interrupts), timer_(interrupts) {
+    : interrupts_(interrupts), joypad_(interrupts), timer_(interrupts), lcd_(interrupts) {
     if (rom.size() != rom_.size()) {
         throw std::invalid_argument("La tranche CGB exige une ROM de test de 32 Kio");
     }
@@ -31,6 +31,10 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     if (address == 0xff05) return timer_.read_tima();
     if (address == 0xff06) return timer_.read_tma();
     if (address == 0xff07) return timer_.read_tac();
+    if (address == 0xff40) return lcd_.control();
+    if (address == 0xff41) return lcd_.status();
+    if (address == 0xff44) return lcd_.ly();
+    if (address == 0xff45) return lcd_.compare();
     if (address == 0xff46) return oam_dma_.read_register();
     if (address >= 0xff51 && address <= 0xff54) return 0xff;
     if (address == 0xff55) return vram_dma_.status();
@@ -46,9 +50,14 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     throw std::runtime_error("Lecture CGB non implémentée");
 }
 
-void Bus::tick_vram_dma(unsigned dots) {
-    vram_dma_.tick(dots, [this](std::uint16_t address) { return peek(address); },
-        [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
+void Bus::tick_video(unsigned dots, bool halted) {
+    for (unsigned elapsed = 0; elapsed < dots; elapsed += 2) {
+        if (!halted || general_dma_blocked()) {
+            vram_dma_.tick(2, [this](std::uint16_t address) { return peek(address); },
+                [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
+        }
+        if (lcd_.tick_pair()) vram_dma_.notify_hblank();
+    }
 }
 
 void Bus::tick_mcycle(bool halted) {
@@ -58,10 +67,14 @@ void Bus::tick_mcycle(bool halted) {
     timer_.tick_mcycle();
     oam_dma_.tick_mcycle([this](std::uint16_t address) { return peek(address); },
         [this](unsigned index, std::uint8_t value) { oam_[index] = value; });
-    if (!halted || general_dma_blocked()) tick_vram_dma(dots);
+    tick_video(dots, halted);
 }
 
 void Bus::idle_mcycle() { tick_mcycle(false); }
+void Bus::cpu_idle_mcycle() {
+    wait_for_dma();
+    idle_mcycle();
+}
 void Bus::idle_halted_mcycle() { tick_mcycle(true); }
 
 void Bus::wait_for_dma() {
@@ -72,7 +85,7 @@ std::uint8_t Bus::read_mcycle(std::uint16_t address) {
     wait_for_dma();
     const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
-    if (blocked || oam_dma_.blocks(address)) return 0xff;
+    if (blocked || oam_dma_.blocks(address) || lcd_.blocks(address)) return 0xff;
     return peek(address);
 }
 
@@ -81,6 +94,8 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
     if (blocked || oam_dma_.blocks(address)) return;
+    const bool video_blocked = lcd_.blocks(address);
+    if (video_blocked && address != 0xff69 && address != 0xff6b) return;
     if (address >= 0x8000 && address < 0xa000) {
         vram_[vbk_][address - 0x8000] = value;
     } else if (address >= 0xc000 && address < 0xfe00) {
@@ -99,20 +114,28 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
         timer_.write_tma(value);
     } else if (address == 0xff07) {
         timer_.write_tac(value);
+    } else if (address == 0xff40) {
+        lcd_.write_control(value);
+    } else if (address == 0xff41) {
+        lcd_.write_status(value);
+    } else if (address == 0xff44) {
+        // LY est en lecture seule.
+    } else if (address == 0xff45) {
+        lcd_.write_compare(value);
     } else if (address == 0xff46) {
         oam_dma_.start(value);
     } else if (address >= 0xff51 && address <= 0xff54) {
         vram_dma_.write_address(address, value);
     } else if (address == 0xff55) {
-        vram_dma_.start(value);
+        vram_dma_.start(value, lcd_.mode() == Lcd::Mode::hblank);
     } else if (address == 0xff68) {
         bg_palette_.write_index(value);
     } else if (address == 0xff69) {
-        bg_palette_.write_data(value);
+        bg_palette_.write_data(value, !video_blocked);
     } else if (address == 0xff6a) {
         obj_palette_.write_index(value);
     } else if (address == 0xff6b) {
-        obj_palette_.write_data(value);
+        obj_palette_.write_data(value, !video_blocked);
     } else if (address == 0xff4f) {
         vbk_ = value & 1;
     } else if (address == 0xff70) {
@@ -146,7 +169,7 @@ void Bus::advance_speed_switch() {
     if (!speed_switching()) return;
     const auto dots = dots_per_mcycle();
     dots_ += dots;
-    tick_vram_dma(dots);
+    tick_video(dots, false);
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
 }
 

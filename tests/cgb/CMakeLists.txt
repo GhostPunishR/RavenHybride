@@ -17,3 +17,7 @@ add_test(NAME cgb_dma COMMAND cgb_dma_test)
 add_executable(cgb_palette_test palette_test.cpp)
 target_link_libraries(cgb_palette_test PRIVATE raven_cgb)
 add_test(NAME cgb_palette COMMAND cgb_palette_test)
+
+add_executable(cgb_ppu_test ppu_test.cpp)
+target_link_libraries(cgb_ppu_test PRIVATE raven_cgb)
+add_test(NAME cgb_ppu COMMAND cgb_ppu_test)

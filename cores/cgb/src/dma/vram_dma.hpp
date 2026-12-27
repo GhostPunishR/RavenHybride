@@ -26,7 +26,7 @@ public:
         }
     }
 
-    void start(std::uint8_t value) {
+    void start(std::uint8_t value, bool immediate_hblank) {
         if (active_) {
             if (hblank_ && (value & 0x80) == 0) {
                 active_ = false;
@@ -43,7 +43,7 @@ public:
         remaining_ = length;
         hblank_ = (value & 0x80) != 0;
         active_ = true;
-        block_remaining_ = hblank_ ? 0u : length;
+        block_remaining_ = hblank_ ? (immediate_hblank ? 16u : 0u) : length;
     }
 
     void notify_hblank() noexcept {

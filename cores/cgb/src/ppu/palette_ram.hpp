@@ -13,8 +13,8 @@ public:
     }
     void write_index(std::uint8_t value) noexcept { index_ = value & 0xbf; }
     [[nodiscard]] std::uint8_t read_data() const noexcept { return bytes_[index_ & 0x3f]; }
-    void write_data(std::uint8_t value) noexcept {
-        bytes_[index_ & 0x3f] = value;
+    void write_data(std::uint8_t value, bool accessible) noexcept {
+        if (accessible) bytes_[index_ & 0x3f] = value;
         if ((index_ & 0x80) != 0)
             index_ = static_cast<std::uint8_t>(0x80u | ((index_ + 1u) & 0x3fu));
     }

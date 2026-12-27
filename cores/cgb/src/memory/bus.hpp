@@ -6,6 +6,7 @@
 #include "interrupts/interrupt_controller.hpp"
 #include "timers/timer.hpp"
 #include "ppu/palette_ram.hpp"
+#include "ppu/lcd.hpp"
 
 #include <array>
 #include <cstddef>
@@ -25,10 +26,10 @@ public:
     [[nodiscard]] std::uint8_t read_mcycle(std::uint16_t address);
     void write_mcycle(std::uint16_t address, std::uint8_t value);
     void idle_mcycle();
+    void cpu_idle_mcycle();
     void idle_halted_mcycle();
     [[nodiscard]] bool dma_blocked() const noexcept { return vram_dma_.blocked(); }
     [[nodiscard]] bool general_dma_blocked() const noexcept { return vram_dma_.general_blocked(); }
-    void notify_hblank() noexcept { vram_dma_.notify_hblank(); }
     [[nodiscard]] std::uint64_t mcycles() const noexcept { return mcycles_; }
 
     [[nodiscard]] std::uint64_t dots() const noexcept { return dots_; }
@@ -48,7 +49,7 @@ private:
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;
     void tick_mcycle(bool halted);
-    void tick_vram_dma(unsigned dots);
+    void tick_video(unsigned dots, bool halted);
     void wait_for_dma();
     [[nodiscard]] std::size_t wram_offset(std::uint16_t address) const noexcept;
 
@@ -62,6 +63,7 @@ private:
     Timer timer_;
     OamDma oam_dma_;
     VramDma vram_dma_;
+    Lcd lcd_;
     PaletteRam bg_palette_;
     PaletteRam obj_palette_;
     std::uint8_t svbk_{1};

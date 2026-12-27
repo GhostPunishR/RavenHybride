@@ -21,6 +21,12 @@ void tick(Bus& bus, unsigned count) {
     for (unsigned i = 0; i < count; ++i) bus.idle_mcycle();
 }
 
+void next_hblank(Bus& bus) {
+    for (unsigned i = 0; i < 114 && (bus.peek(0xff41) & 3) == 0; ++i) bus.idle_mcycle();
+    for (unsigned i = 0; i < 114 && (bus.peek(0xff41) & 3) != 0; ++i) bus.idle_mcycle();
+    check((bus.peek(0xff41) & 3) == 0, "HBlank réel attendu");
+}
+
 void fill_wram(Bus& bus, std::uint16_t address, unsigned length, std::uint8_t base) {
     for (unsigned i = 0; i < length; ++i)
         bus.write_mcycle(static_cast<std::uint16_t>(address + i), static_cast<std::uint8_t>(base + i));
@@ -141,10 +147,11 @@ void hdma_blocks() {
     fill_wram(bus, 0xd000, 48, 0x60);
     bus.write_mcycle(0xff70, 2);
     set_vdma(bus, 0xd000, 0x8000);
+    bus.write_mcycle(0xff40, 0x80);
     bus.write_mcycle(0xff55, 0x82);
     tick(bus, 50);
     check(!bus.dma_blocked() && bus.peek(0xff55) == 2 && bus.peek(0x8000) == 0, "HDMA attend HBlank");
-    bus.notify_hblank();
+    next_hblank(bus);
     tick(bus, 7);
     check(bus.dma_blocked() && bus.peek(0x800d) == 0x1d && bus.peek(0x800e) == 0, "HDMA copie progressive");
     tick(bus, 1);
@@ -152,17 +159,16 @@ void hdma_blocks() {
     bus.write_mcycle(0xff70, 3);
     bus.write_mcycle(0xff4f, 1);
     bus.write_mcycle(0xff55, 0xff); // Ne relance pas le transfert actif.
-    bus.notify_hblank();
+    next_hblank(bus);
     tick(bus, 8);
     check(bus.peek(0x8010) == 0x70 && bus.peek(0x801f) == 0x7f && bus.peek(0xff55) == 0,
           "HDMA banques lues au moment de la copie");
     bus.write_mcycle(0xff55, 0x7f);
     check(bus.peek(0xff55) == 0x80 && !bus.dma_blocked(), "HDMA annulation conserve longueur restante");
-    bus.notify_hblank();
+    next_hblank(bus);
     tick(bus, 8);
     check(bus.peek(0x8020) == 0, "HDMA annulé ne copie plus");
     bus.write_mcycle(0xff55, 0x80);
-    bus.notify_hblank();
     tick(bus, 8);
     check(bus.peek(0x8020) == 0x80 && bus.peek(0xff55) == 0xff, "HDMA achèvement après relance");
 }
@@ -176,15 +182,32 @@ void hdma_halt() {
     Cpu cpu(bus, irq);
     fill_wram(bus, 0xc000, 16, 1);
     set_vdma(bus, 0xc000, 0x8000);
+    bus.write_mcycle(0xff40, 0x80);
     bus.write_mcycle(0xff55, 0x80);
     check(cpu.step() == 1 && cpu.state().halted, "HALT avant HBlank");
-    bus.notify_hblank();
+    for (int i = 0; i < 61; ++i) check(cpu.step() == 1 && cpu.state().halted, "HALT jusqu’au HBlank");
     for (int i = 0; i < 8; ++i) check(cpu.step() == 1 && cpu.state().halted, "HALT suspend HDMA");
     check(bus.peek(0x8000) == 0 && bus.peek(0xff55) == 0, "HDMA sans copie pendant HALT");
     irq.set_enable(1);
     irq.request(1);
     for (int i = 0; i < 8; ++i) check(cpu.step() == 1 && cpu.state().pc == 0x101, "HDMA reprise après HALT");
     check(bus.peek(0x800f) == 16 && cpu.step() == 1 && cpu.state().b == 1, "HDMA terminé après réveil");
+}
+
+void hdma_internal_cpu_cycles() {
+    Rom rom{};
+    rom[0x100] = 0xe8; // ADD SP,e8 : deux cycles internes après les lectures.
+    rom[0x101] = 1;
+    rom[0] = 0x42;
+    InterruptController irq;
+    Bus bus(rom, irq);
+    Cpu cpu(bus, irq);
+    bus.write_mcycle(0xff40, 0x80);
+    bus.write_mcycle(0xff55, 0x80);
+    tick(bus, 60); // Dot 244 : HBlank commence après lecture de l'opérande.
+    check(cpu.step() == 12 && cpu.state().sp == 1 && cpu.state().pc == 0x102,
+          "HDMA suspend aussi les cycles internes CPU");
+    check(bus.peek(0x8000) == 0x42 && bus.peek(0xff55) == 0xff, "HDMA terminé avant retraite CPU");
 }
 
 void vdma_limits() {
@@ -214,6 +237,7 @@ int main() {
     gdma_cpu_stall();
     hdma_blocks();
     hdma_halt();
+    hdma_internal_cpu_cycles();
     vdma_limits();
     std::cout << "CGB: OAM DMA, restart, conflits, GDMA, HDMA, limites OK\n";
 }

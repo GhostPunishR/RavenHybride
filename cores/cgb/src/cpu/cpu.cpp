@@ -82,14 +82,14 @@ std::uint16_t Cpu::pop() {
 }
 
 void Cpu::call(std::uint16_t address) {
-    bus_.idle_mcycle();
+    bus_.cpu_idle_mcycle();
     push(state_.pc);
     state_.pc = address;
 }
 
 void Cpu::ret() {
     const auto target = pop();
-    bus_.idle_mcycle();
+    bus_.cpu_idle_mcycle();
     state_.pc = target;
 }
 
@@ -284,7 +284,7 @@ void Cpu::execute_low(std::uint8_t opcode) {
     }
     if ((opcode & 7) == 3) {
         const auto value = read_r16(index);
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
         write_r16(index, static_cast<std::uint16_t>(value + ((opcode & 8) != 0 ? -1 : 1)));
         return;
     }
@@ -292,7 +292,7 @@ void Cpu::execute_low(std::uint8_t opcode) {
         const unsigned lhs = hl();
         const unsigned rhs = read_r16(index);
         const auto sum = lhs + rhs;
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
         state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) |
             ((lhs & 0xfff) + (rhs & 0xfff) > 0xfff ? half_carry_flag : 0) |
             (sum > 0xffff ? carry_flag : 0));
@@ -309,7 +309,7 @@ void Cpu::execute_low(std::uint8_t opcode) {
     if (opcode == 0x18 || (opcode & 0xe7) == 0x20) {
         const auto offset = static_cast<std::int8_t>(fetch8());
         if (opcode == 0x18 || condition((opcode >> 3) & 3u)) {
-            bus_.idle_mcycle();
+            bus_.cpu_idle_mcycle();
             state_.pc = static_cast<std::uint16_t>(static_cast<int>(state_.pc) + offset);
         }
         return;
@@ -346,7 +346,7 @@ void Cpu::execute_high(std::uint8_t opcode) {
         return;
     }
     if ((opcode & 0xcf) == 0xc5) {
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
         push(index == 3 ? static_cast<std::uint16_t>((state_.a << 8) | state_.f) : read_r16(index));
         return;
     }
@@ -355,14 +355,14 @@ void Cpu::execute_high(std::uint8_t opcode) {
         return;
     }
     if ((opcode & 0xe7) == 0xc0) {
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
         if (condition((opcode >> 3) & 3u)) ret();
         return;
     }
     if (opcode == 0xc3 || (opcode & 0xe7) == 0xc2) {
         const auto address = fetch16();
         if (opcode == 0xc3 || condition((opcode >> 3) & 3u)) {
-            bus_.idle_mcycle();
+            bus_.cpu_idle_mcycle();
             state_.pc = address;
         }
         return;
@@ -380,8 +380,8 @@ void Cpu::execute_high(std::uint8_t opcode) {
     case 0xe2: bus_.write_mcycle(static_cast<std::uint16_t>(0xff00u + state_.c), state_.a); return;
     case 0xe8: {
         const auto value = sp_plus_offset();
-        bus_.idle_mcycle();
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
+        bus_.cpu_idle_mcycle();
         state_.sp = value;
         return;
     }
@@ -392,11 +392,11 @@ void Cpu::execute_high(std::uint8_t opcode) {
     case 0xf3: state_.ime = false; state_.ei_pending = false; return;
     case 0xf8: {
         const auto value = sp_plus_offset();
-        bus_.idle_mcycle();
+        bus_.cpu_idle_mcycle();
         write_r16(2, value);
         return;
     }
-    case 0xf9: bus_.idle_mcycle(); state_.sp = hl(); return;
+    case 0xf9: bus_.cpu_idle_mcycle(); state_.sp = hl(); return;
     case 0xfa: state_.a = bus_.read_mcycle(fetch16()); return;
     case 0xfb: state_.ei_pending = true; return;
     default: throw std::runtime_error("Opcode SM83 invalide");
@@ -433,10 +433,10 @@ void Cpu::service_interrupt(std::uint8_t pending) {
         state_.halt_bug = false;
     }
     interrupts_.acknowledge(mask);
-    bus_.idle_mcycle();
-    bus_.idle_mcycle();
+    bus_.cpu_idle_mcycle();
+    bus_.cpu_idle_mcycle();
     push(state_.pc);
-    bus_.idle_mcycle();
+    bus_.cpu_idle_mcycle();
     state_.pc = static_cast<std::uint16_t>(0x40 + index * 8);
 }
 
