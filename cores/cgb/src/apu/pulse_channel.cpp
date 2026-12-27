@@ -8,6 +8,15 @@ namespace {
 constexpr unsigned timer_pace(unsigned pace) noexcept { return pace == 0 ? 8u : pace; }
 }
 
+void PulseChannel::initialize_post_boot() noexcept {
+    duty_ = 2;
+    sample_duty_ = 2;
+    length_.load(1);
+    envelope_.initialize_depleted(0xf3);
+    active_ = true;
+    first_sample_ = false;
+}
+
 std::uint8_t PulseChannel::read(Register reg) const noexcept {
     switch (reg) {
     case Register::sweep: return has_sweep_ ? static_cast<std::uint8_t>(0x80u | sweep_) : 0xff;

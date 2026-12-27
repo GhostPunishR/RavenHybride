@@ -4,8 +4,27 @@
 
 namespace ravenhybride::cgb {
 
-Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Cartridge::ImageKind kind)
-    : cartridge_(rom, kind), interrupts_(interrupts), joypad_(interrupts), timer_(interrupts), lcd_(interrupts) {}
+Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Cartridge::ImageKind kind,
+         BootProfile profile)
+    : cartridge_(rom, kind), boot_profile_(profile), interrupts_(interrupts), joypad_(interrupts),
+      timer_(interrupts, profile == BootProfile::cgb_post_boot ? 0x2674 : 0),
+      oam_dma_(profile == BootProfile::cgb_post_boot ? 0 : 0xff), lcd_(interrupts) {
+    if (profile != BootProfile::cgb_post_boot) return;
+    if (kind != Cartridge::ImageKind::validated)
+        throw std::invalid_argument("Le profil CGB post-boot exige une ROM validée");
+
+    // État de référence au point d'entrée ; aucun temps de démarrage n'est facturé.
+    interrupts_.set_enable(0);
+    interrupts_.set_flags(1);
+    joypad_.write(0);
+    svbk_ = 0;
+    bg_palette_.write_index(0x80);
+    for (unsigned i = 0; i < 64; ++i) bg_palette_.write_data(0xff, true);
+    bg_palette_.write_index(0);
+    renderer_.control_changed(lcd_.control(), 0x91);
+    lcd_.write_control(0x91);
+    apu_.initialize_post_boot();
+}
 
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
     const auto offset = static_cast<unsigned>(address & 0x1fff);

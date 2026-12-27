@@ -13,6 +13,11 @@ struct FilteredStereoLevel {
 
 class HighPassFilter {
 public:
+    // Charge initiale à l'équilibre pour un DAC déjà actif.
+    void prime(StereoLevel input) noexcept {
+        charge_ = {input.left * FilteredStereoLevel::scale, input.right * FilteredStereoLevel::scale};
+    }
+
     [[nodiscard]] FilteredStereoLevel level(StereoLevel input, bool connected) const noexcept {
         if (!connected) return {};
         return {input.left * FilteredStereoLevel::scale - charge_.left,

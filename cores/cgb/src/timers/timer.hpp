@@ -10,7 +10,8 @@ namespace ravenhybride::cgb {
 // Le bus ne réalise actuellement ses accès qu'aux frontières de M-cycle.
 class Timer {
 public:
-    explicit Timer(InterruptController& interrupts) noexcept : interrupts_(interrupts) {}
+    explicit Timer(InterruptController& interrupts, std::uint16_t initial_divider = 0) noexcept
+        : interrupts_(interrupts), divider_(initial_divider) {}
 
     void tick_mcycle() noexcept {
         reload_cycle_ = reload_pending_;

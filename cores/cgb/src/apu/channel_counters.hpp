@@ -39,6 +39,12 @@ public:
     [[nodiscard]] bool dac_enabled() const noexcept { return (reg_ & 0xf8u) != 0; }
     [[nodiscard]] std::uint8_t volume() const noexcept { return volume_; }
 
+    void initialize_depleted(std::uint8_t value) noexcept {
+        reg_ = value;
+        volume_ = 0;
+        timer_ = reload();
+    }
+
     void trigger(unsigned next_step) noexcept {
         volume_ = static_cast<std::uint8_t>(reg_ >> 4u);
         timer_ = reload() + (next_step == 7 ? 1u : 0u);

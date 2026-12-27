@@ -20,12 +20,20 @@ struct CpuState {
     bool operator==(const CpuState&) const = default;
 };
 
-// Interpréteur de référence SM83. Le PC initial
-// est un point d'entrée de test, pas une simulation de la boot ROM.
+// Interpréteur de référence SM83. Le profil de démarrage est porté par le bus.
 class Cpu {
 public:
     Cpu(Bus& bus, InterruptController& interrupts) noexcept
-        : bus_(bus), interrupts_(interrupts) {}
+        : bus_(bus), interrupts_(interrupts) {
+        if (bus.boot_profile() == Bus::BootProfile::cgb_post_boot) {
+            state_.a = 0x11;
+            state_.f = 0x80;
+            state_.d = 0xff;
+            state_.e = 0x56;
+            state_.l = 0x0d;
+            state_.sp = 0xfffe;
+        }
+    }
 
     [[nodiscard]] const CpuState& state() const noexcept { return state_; }
     [[nodiscard]] std::uint64_t step();

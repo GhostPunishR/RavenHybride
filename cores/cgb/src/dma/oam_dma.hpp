@@ -7,6 +7,8 @@ namespace ravenhybride::cgb {
 
 class OamDma {
 public:
+    explicit OamDma(std::uint8_t initial_page = 0xff) noexcept : page_(initial_page) {}
+
     [[nodiscard]] std::uint8_t read_register() const noexcept { return page_; }
     [[nodiscard]] bool active() const noexcept { return active_; }
 

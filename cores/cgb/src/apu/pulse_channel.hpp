@@ -12,6 +12,7 @@ public:
     enum class Register : unsigned { sweep, duty, envelope, period_low, control };
     explicit PulseChannel(bool has_sweep) noexcept : has_sweep_(has_sweep) {}
 
+    void initialize_post_boot() noexcept;
     [[nodiscard]] std::uint8_t read(Register reg) const noexcept;
     void write(Register reg, std::uint8_t value, unsigned next_step) noexcept;
     void tick(unsigned dots) noexcept;

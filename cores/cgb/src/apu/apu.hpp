@@ -11,6 +11,8 @@ namespace ravenhybride::cgb {
 
 class Apu {
 public:
+    void initialize_post_boot() noexcept;
+
     [[nodiscard]] static constexpr bool handles(std::uint16_t address) noexcept {
         return (address >= 0xff10 && address <= 0xff26) ||
                WaveChannel::ram_address(address) || address == 0xff76 || address == 0xff77;

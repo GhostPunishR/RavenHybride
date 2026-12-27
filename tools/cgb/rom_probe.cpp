@@ -49,9 +49,9 @@ void report(const Cpu& cpu, const Bus& bus, std::uint64_t steps, std::string_vie
               << " if=0x" << unsigned(bus.peek(0xff0f)) << " ie=0x" << unsigned(bus.peek(0xffff))
               << "\nframebuffer_fnv1a64=0x" << framebuffer_hash(bus) << '\n';
 }
-int run_probe(const Rom& rom, std::uint64_t budget) {
+int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile) {
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::validated, profile);
     Cpu cpu(bus, irq);
     std::uint64_t steps{};
     try {
@@ -75,8 +75,8 @@ int run_probe(const Rom& rom, std::uint64_t budget) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps>\n";
+    if (argc != 3 && (argc != 4 || std::string_view(argv[3]) != "--test-entry")) {
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps> [--test-entry]\n";
         return EXIT_FAILURE;
     }
     std::uint64_t budget{};
@@ -92,7 +92,8 @@ int main(int argc, char** argv) {
             std::cerr << "ROM illisible ou taille hors limites (32 Kio à 8 Mio)\n";
             return EXIT_FAILURE;
         }
-        return run_probe(rom, budget);
+        const auto profile = argc == 4 ? Bus::BootProfile::test_entry : Bus::BootProfile::cgb_post_boot;
+        return run_probe(rom, budget, profile);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return EXIT_FAILURE;

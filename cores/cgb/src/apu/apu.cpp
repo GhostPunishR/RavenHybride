@@ -8,6 +8,15 @@ constexpr auto pulse_register(std::uint16_t address, std::uint16_t base) noexcep
 }
 } // namespace
 
+void Apu::initialize_post_boot() noexcept {
+    // CH1 reste actif dans NR52, mais son enveloppe est déjà épuisée.
+    powered_ = true;
+    nr50_ = 0x77;
+    nr51_ = 0xf3;
+    pulse1_.initialize_post_boot();
+    filter_.prime(audio_level());
+}
+
 std::uint8_t Apu::read(std::uint16_t address) const noexcept {
     if (address >= 0xff10 && address <= 0xff14) return pulse1_.read(pulse_register(address, 0xff10));
     if (address >= 0xff16 && address <= 0xff19) return pulse2_.read(pulse_register(address, 0xff15));

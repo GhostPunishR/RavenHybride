@@ -23,9 +23,12 @@ namespace ravenhybride::cgb {
 class Bus {
 public:
     static constexpr std::size_t rom_size = Cartridge::rom_size;
+    enum class BootProfile { test_entry, cgb_post_boot };
 
     Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts,
-        Cartridge::ImageKind kind = Cartridge::ImageKind::validated);
+        Cartridge::ImageKind kind = Cartridge::ImageKind::validated,
+        BootProfile profile = BootProfile::test_entry);
+    [[nodiscard]] BootProfile boot_profile() const noexcept { return boot_profile_; }
 
     [[nodiscard]] std::uint8_t read_mcycle(std::uint16_t address);
     void write_mcycle(std::uint16_t address, std::uint8_t value);
@@ -90,6 +93,7 @@ private:
     [[nodiscard]] std::size_t wram_offset(std::uint16_t address) const noexcept;
 
     Cartridge cartridge_;
+    BootProfile boot_profile_;
     std::array<std::uint8_t, 0x8000> wram_{};
     ScanlineRenderer::Vram vram_{};
     ScanlineRenderer::Oam oam_{};
