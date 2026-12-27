@@ -1,8 +1,8 @@
-# CGB - Première tranche de référence
+# CGB - Interpréteur de référence
 
-Le CPU SM83 de RavenHybride commence par un interpréteur limité. Il exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
+Le CPU SM83 de RavenHybride est un interpréteur en cours de développement. La première tranche exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
 
-- CPU : NOP, chargements A/B, SP, HL et mémoire, ADD A,B, JR NZ, CB RLC A, DI, EI et RETI.
+- CPU : NOP, matrices LD r8/r8 et LD r8/n8 (dont [HL]), ALU 8 bits avec registre, mémoire ou immédiat, INC/DEC r8, rotations de A, CPL, SCF, CCF, 256 instructions CB, chargements SP/HL et A via adresse absolue, JR NZ, DI, EI et RETI. DAA, les autres instructions 16 bits et de contrôle de flux, HALT et STOP restent à compléter.
 - Bus : ROM fixe, WRAM avec miroir et banques 0/1 fixes, HRAM, IE et IF. Les autres régions et écritures de cartouche sont explicitement refusées.
 - Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Vitesse normale uniquement.
 - Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. Les changements de requêtes pendant un accès, le HALT bug, STOP et la double vitesse ne sont pas encore modélisés.
@@ -34,3 +34,11 @@ Contrôle local : GCC 14.2.0 en mode C++26, avec -Wall -Wextra -Wpedantic -Wconv
 | Android ARM64 | Clang 21.0.0, NDK r30 | Bibliothèque statique raven_cgb compilée ; exécution non vérifiée |
 
 Les deux tests natifs sont la preuve ABI C/Rust et le test cgb_cpu. Les trois exécutions natives confirment les 33 M-cycles attendus. La phase 1 est validée pour ce périmètre, pas pour l'ensemble du CPU ou du matériel CGB.
+
+## Extension du décodage SM83 (phase 2)
+
+Les champs d'opcode sélectionnent les registres et [HL] sans tables générées. Les opérations ALU et CB partagent les mêmes accès cadencés. BIT [HL] effectue uniquement une lecture ; les rotations et RES/SET sur [HL] réalisent une lecture puis une écriture. Les rotations de A sans préfixe CB effacent Z. Les mécanismes de lecture/écriture r8, les opérations avec retenues et les rotations ont été examinés dans le fichier CPU de RavenCore identifié plus haut, puis adaptés aux types et au bus de RavenHybride. Aucun fichier externe importé.
+
+Tests synthétiques ajoutés : 1024 scénarios CB (256 opcodes sur quatre vecteurs), 72 formes ALU (registres, [HL], immédiat), 9 cas de limites ALU, les 63 transferts de la matrice LD, les 16 formes INC/DEC, et les rotations de A ainsi que CPL, SCF et CCF. Les attentes vérifient les résultats, les drapeaux et les M-cycles. La régression originale de 33 M-cycles reste inchangée.
+
+Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs ; les tests passent également avec ASan et UBSan (detect_leaks=0 pour la même restriction que précédemment). La CI multiplateforme de cette extension reste à confirmer. Aucune validation sur ROM externe ni sur matériel CGB réel à ce stade.
