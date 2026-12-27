@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -14,6 +16,23 @@ public:
     [[nodiscard]] std::uint8_t pending() const noexcept { return enable_ & flags_ & 0x1f; }
     void acknowledge(std::uint8_t mask) noexcept {
         flags_ = static_cast<std::uint8_t>(flags_ & ~mask);
+    }
+
+    static constexpr std::size_t snapshot_size = 3;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = enable_;
+        bytes[2] = flags_;
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || (bytes[2] & 0xe0) != 0)
+            return false;
+        enable_ = bytes[1];
+        flags_ = bytes[2];
+        return true;
     }
 
 private:

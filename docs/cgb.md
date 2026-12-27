@@ -559,3 +559,30 @@ Les deux opérations refusent toute taille différente de 14, sans écriture par
 Preuves : cgb_cpu_state teste les octets du format, les registres 8/16 bits, les refus de taille, de version, de bits et de modes incompatibles sans altération du CPU ni du bus. Deux instances avec des bus équivalents rejouent les instructions, l'activation différée de IME, l'interruption avec pile, les accès WRAM, HALT, HALT bug et STOP avec réveil JOYP après restauration du seul CPU. Les 29 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions de la sonde ROM sont conservées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état des interruptions et de la mémoire du bus, puis cartouche, timers, DMA, entrées, PPU et APU avant un format machine complet et atomique. La persistance sur disque pourra utiliser Rust à cette frontière, sans le faire intervenir dans la boucle matérielle.
+
+## États instantanés des interruptions et de la mémoire du bus v1 (phase 2)
+
+La [CI 52182253579](https://github.com/GhostPunishR/RavenHybride/actions/runs/52182253579) du bloc CPU a réussi sur Linux, Windows et macOS, ainsi qu'en compilation Android.
+
+`InterruptController::export_state` et `import_state` échangent 3 octets : version 1, IE (8 bits), IF interne (5 bits). Les bits 5-7 de IF sont réservés à zéro dans le bloc, et restent lus à 1 par le CPU. L'import vérifie la taille, la version et les bits réservés avant de modifier IE et IF. Il n'acquitte et ne déclenche aucune interruption.
+
+`Bus::export_memory_state` et `import_memory_state` transfèrent la mémoire physique et ses sélecteurs, sans allocation interne ni cycle ajouté. Le bloc de 49442 octets (`Bus::memory_snapshot_size`) est ordonné ainsi :
+
+| Octets (offset décimal inclusif) | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-2 | SVBK brut (0 à 7), VBK (0 à 1) |
+| 3-32770 | WRAM, banques 0 à 7, 4096 octets chacune |
+| 32771-49154 | VRAM, banques 0 et 1, 8192 octets chacune |
+| 49155-49314 | OAM, 160 octets |
+| 49315-49441 | HRAM, 127 octets |
+
+SVBK=0 est conservé distinct de SVBK=1 même si les deux sélectionnent la banque 1. Les miroirs WRAM ne sont pas dupliqués. Toute taille, version ou valeur de sélecteur invalide est refusée avant la première mutation. Les octets de RAM sont tous autorisés, y compris les bits non utilisés de certains attributs OAM. L'export refuse les tailles incorrectes sans écriture partielle.
+
+Ces deux blocs et le bloc CPU s'échangent à une frontière de step(), et ne constituent pas encore un état instantané machine. L'import de mémoire ne passe pas par les accès CPU cadencés et ne déclenche ni DMA ni effet de bord de registre. Les palettes et leurs indices appartiennent au futur bloc PPU ; l'état des fetchers, du LCD, de la cartouche, des horloges (dots, M-cycles, KEY1), des timers, DMA, entrées et APU reste inchangé. Pour une restauration complète, ces composants devront être restaurés ensemble avec validation de cohérence avant reprise, notamment lorsque le LCD ou un DMA est actif.
+
+[RavenCore 473eeb0, memory_bus.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/memory/memory_bus.hpp) et [interrupt_controller.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/interrupts/interrupt_controller.hpp) consultés pour les données persistées et la distinction entre IF interne et IF lu. Format et périmètre adaptés aux responsabilités de RavenHybride, où VRAM et OAM résident dans le bus.
+
+Preuves : cgb_memory_state contrôle les formats exacts, toutes les banques et les miroirs, les extrémités, la conservation de chaque octet du bloc, les rejets atomiques, l'indépendance du temps, des IRQ, du timer, de KEY1 et des palettes. La reprise conjointe CPU/mémoire/IRQ sur deux bus équivalents vérifie le déclenchement de l'IRQ, la pile, une lecture de WRAM bancarisée et l'identité des états et cycles après reprise. Les 30 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales MBC5 des tranches récentes ne sont pas présentes dans cet environnement, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : bloc cartouche versionné, incluant la RAM volatile et batterie, les registres de banques et le RTC vivant/verrouillé ; l'identité de la cartouche et la validation complète seront nécessaires à la restauration machine.

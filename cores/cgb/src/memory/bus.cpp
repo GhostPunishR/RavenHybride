@@ -1,5 +1,6 @@
 #include "memory/bus.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace ravenhybride::cgb {
@@ -24,6 +25,36 @@ Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Car
     renderer_.control_changed(lcd_.control(), 0x91);
     lcd_.write_control(0x91);
     apu_.initialize_post_boot();
+}
+
+bool Bus::export_memory_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != memory_snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = svbk_;
+    bytes[2] = vbk_;
+    auto out = std::copy(wram_.begin(), wram_.end(), bytes.begin() + 3);
+    for (const auto& bank : vram_) out = std::copy(bank.begin(), bank.end(), out);
+    out = std::copy(oam_.begin(), oam_.end(), out);
+    std::copy(hram_.begin(), hram_.end(), out);
+    return true;
+}
+
+bool Bus::import_memory_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != memory_snapshot_size || bytes[0] != 1 ||
+        bytes[1] > 7 || bytes[2] > 1) return false;
+    svbk_ = bytes[1];
+    vbk_ = bytes[2];
+    auto in = bytes.subspan(3);
+    std::copy_n(in.begin(), wram_.size(), wram_.begin());
+    in = in.subspan(wram_.size());
+    for (auto& bank : vram_) {
+        std::copy_n(in.begin(), bank.size(), bank.begin());
+        in = in.subspan(bank.size());
+    }
+    std::copy_n(in.begin(), oam_.size(), oam_.begin());
+    in = in.subspan(oam_.size());
+    std::copy_n(in.begin(), hram_.size(), hram_.begin());
+    return true;
 }
 
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
