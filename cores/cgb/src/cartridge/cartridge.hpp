@@ -2,9 +2,11 @@
 
 #include "cartridge/mbc1.hpp"
 #include "cartridge/mbc2.hpp"
+#include "cartridge/mbc3.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <variant>
 #include <vector>
@@ -14,7 +16,7 @@ namespace ravenhybride::cgb {
 class Cartridge {
 public:
     static constexpr std::size_t rom_size = 0x8000; // ROM-only et taille minimale.
-    static constexpr std::size_t max_rom_size = 0x200000; // MBC1 standard.
+    static constexpr std::size_t max_rom_size = 0x200000; // MBC1 et MBC3 standard.
     enum class ImageKind { validated, synthetic };
 
     // Les programmes synthétiques sans en-tête doivent être explicitement identifiés.
@@ -28,12 +30,11 @@ public:
     void write(std::uint16_t address, std::uint8_t value) noexcept;
 
 private:
-    [[nodiscard]] bool ram_accessible(std::uint16_t address, const Mbc1& mbc) const noexcept;
-    [[nodiscard]] std::size_t ram_offset(std::uint16_t address, const Mbc1& mbc) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;
 
     std::vector<std::uint8_t> rom_;
     std::vector<std::uint8_t> ram_;
-    std::variant<std::monostate, Mbc1, Mbc2> controller_;
+    std::variant<std::monostate, Mbc1, Mbc2, Mbc3> controller_;
 };
 
 } // namespace ravenhybride::cgb

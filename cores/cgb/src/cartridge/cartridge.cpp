@@ -8,7 +8,7 @@ namespace {
 constexpr std::size_t rom_bank_size = 0x4000;
 constexpr std::size_t ram_bank_size = 0x2000;
 
-enum class Mapper { rom_only, mbc1, mbc2 };
+enum class Mapper { rom_only, mbc1, mbc2, mbc3 };
 
 struct Layout {
     Mapper mapper{};
@@ -19,22 +19,30 @@ Layout validate_header(std::span<const std::uint8_t> image) {
     const auto type = image[0x147];
     const auto rom_code = image[0x148];
     const auto ram_code = image[0x149];
-    if (type == 0x04 || type > 0x06)
-        throw std::invalid_argument("Type de cartouche non pris en charge : ROM-only, MBC1 ou MBC2 exigé");
-    const auto mapper = type == 0 ? Mapper::rom_only : (type < 4 ? Mapper::mbc1 : Mapper::mbc2);
-    const unsigned max_code = mapper == Mapper::rom_only ? 0u : (mapper == Mapper::mbc1 ? 6u : 3u);
+    Mapper mapper{};
+    switch (type) {
+    case 0x00: mapper = Mapper::rom_only; break;
+    case 0x01: case 0x02: case 0x03: mapper = Mapper::mbc1; break;
+    case 0x05: case 0x06: mapper = Mapper::mbc2; break;
+    case 0x11: case 0x12: case 0x13: mapper = Mapper::mbc3; break;
+    case 0x0f: case 0x10:
+        throw std::invalid_argument("MBC3 avec RTC non pris en charge");
+    default:
+        throw std::invalid_argument("Type de cartouche non pris en charge");
+    }
+    const unsigned max_code = mapper == Mapper::rom_only ? 0u : (mapper == Mapper::mbc2 ? 3u : 6u);
     if (rom_code > max_code ||
         image.size() != (Cartridge::rom_size << rom_code))
         throw std::invalid_argument("Taille ROM déclarée incompatible avec le fichier ou le contrôleur");
     std::size_t ram_size = 0;
     if (mapper == Mapper::mbc2) {
         if (ram_code != 0) throw std::invalid_argument("Le MBC2 possède sa propre RAM interne (code RAM 00 exigé)");
-    } else if (type < 2) {
+    } else if (type == 0x00 || type == 0x01 || type == 0x11) {
         if (ram_code != 0) throw std::invalid_argument("RAM déclarée pour une cartouche sans RAM");
     } else {
         if (ram_code == 2) ram_size = ram_bank_size;
-        else if (ram_code == 3 && rom_code <= 4) ram_size = 4 * ram_bank_size;
-        else throw std::invalid_argument("Taille RAM incompatible avec le MBC1 standard");
+        else if (ram_code == 3 && (mapper == Mapper::mbc3 || rom_code <= 4)) ram_size = 4 * ram_bank_size;
+        else throw std::invalid_argument("Taille RAM incompatible avec le contrôleur standard");
     }
     if (image[0x143] != 0x80 && image[0x143] != 0xc0)
         throw std::invalid_argument("En-tête CGB natif exigé (indicateur 80 ou C0)");
@@ -58,17 +66,23 @@ Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) {
         const auto layout = validate_header(image);
         if (layout.mapper == Mapper::mbc1) controller_.emplace<Mbc1>();
         else if (layout.mapper == Mapper::mbc2) controller_.emplace<Mbc2>();
+        else if (layout.mapper == Mapper::mbc3) controller_.emplace<Mbc3>();
         ram_.resize(layout.ram_size);
     }
     rom_.assign(image.begin(), image.end());
 }
 
-bool Cartridge::ram_accessible(std::uint16_t address, const Mbc1& mbc) const noexcept {
-    return address >= 0xa000 && address < 0xc000 && mbc.ram_enabled() && !ram_.empty();
-}
-
-std::size_t Cartridge::ram_offset(std::uint16_t address, const Mbc1& mbc) const noexcept {
-    return mbc.ram_bank(ram_.size() / ram_bank_size) * ram_bank_size + (address & 0x1fffu);
+std::optional<std::size_t> Cartridge::ram_offset(std::uint16_t address) const noexcept {
+    if (address < 0xa000 || address >= 0xc000 || ram_.empty()) return std::nullopt;
+    std::size_t bank;
+    if (const auto* mbc1 = std::get_if<Mbc1>(&controller_); mbc1 && mbc1->ram_enabled())
+        bank = mbc1->ram_bank(ram_.size() / ram_bank_size);
+    else if (const auto* mbc3 = std::get_if<Mbc3>(&controller_); mbc3 && mbc3->ram_enabled())
+        bank = mbc3->ram_selection();
+    else return std::nullopt;
+    const auto offset = bank * ram_bank_size + (address & 0x1fffu);
+    if (offset >= ram_.size()) return std::nullopt;
+    return offset;
 }
 
 std::uint8_t Cartridge::read(std::uint16_t address) const noexcept {
@@ -77,20 +91,20 @@ std::uint8_t Cartridge::read(std::uint16_t address) const noexcept {
         std::size_t bank = address / rom_bank_size;
         if (const auto* mbc1 = std::get_if<Mbc1>(&controller_)) bank = mbc1->rom_bank(address, count);
         else if (const auto* mbc2 = std::get_if<Mbc2>(&controller_)) bank = mbc2->rom_bank(address, count);
+        else if (const auto* mbc3 = std::get_if<Mbc3>(&controller_)) bank = mbc3->rom_bank(address, count);
         return rom_[bank * rom_bank_size + (address & 0x3fffu)];
     }
     if (const auto* mbc2 = std::get_if<Mbc2>(&controller_)) return mbc2->read_ram(address);
-    if (const auto* mbc1 = std::get_if<Mbc1>(&controller_); mbc1 && ram_accessible(address, *mbc1))
-        return ram_[ram_offset(address, *mbc1)];
+    if (const auto offset = ram_offset(address)) return ram_[*offset];
     return 0xff;
 }
 
 void Cartridge::write(std::uint16_t address, std::uint8_t value) noexcept {
     if (auto* mbc2 = std::get_if<Mbc2>(&controller_)) mbc2->write(address, value);
-    else if (auto* mbc1 = std::get_if<Mbc1>(&controller_)) {
-        if (address < 0x8000) mbc1->write(address, value);
-        else if (ram_accessible(address, *mbc1)) ram_[ram_offset(address, *mbc1)] = value;
-    }
+    else if (address < 0x8000) {
+        if (auto* mbc1 = std::get_if<Mbc1>(&controller_)) mbc1->write(address, value);
+        else if (auto* mbc3 = std::get_if<Mbc3>(&controller_)) mbc3->write(address, value);
+    } else if (const auto offset = ram_offset(address)) ram_[*offset] = value;
 }
 
 } // namespace ravenhybride::cgb
