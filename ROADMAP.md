@@ -6,6 +6,8 @@ Construire un moteur d'émulation original, hybride et multilangage dans un dép
 
 L'architecture cible combine C++26, Rust aux frontières justifiées, exécution interprétée ou recompilée, rendu logiciel SIMD ou GPU Vulkan Compute et outils Python. Il ne faut pas implémenter chaque option dès le départ.
 
+La Game Boy Color (CGB) est le premier cœur à développer après la phase 0. Le mode CGB natif est prioritaire. Les particularités du mode de compatibilité DMG sont traitées après validation du CGB, sans créer un moteur séparé.
+
 État initial : dépôt contenant seulement son README avant l'ajout de cette feuille de route et des règles du projet. Aucune fonctionnalité d'émulation, compilation ou compatibilité n'est encore validée.
 
 ## Phase 0 - Toolchain et preuves minimales
@@ -20,26 +22,39 @@ L'architecture cible combine C++26, Rust aux frontières justifiées, exécution
 
 Sortie : preuve compilée et testée sur les cibles déclarées, matrice des fonctionnalités réellement disponibles, commandes de build reproductibles. Ne pas présenter une cible non testée comme validée.
 
-## Phase 1 - Première tranche verticale GBA
+## Phase 1 - Première tranche verticale CGB
 
-- [ ] Établir uniquement le runtime nécessaire à une petite machine de test GBA : état CPU, bus mémoire et horloge en cycles.
-- [ ] Implémenter le minimum ARMv4T / Thumb d'un interpréteur de référence et les contrats d'accès mémoire nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore et reprendre celles qui conviennent au nouveau modèle.
+- [ ] Établir uniquement le runtime nécessaire à une petite machine de test CGB : état du SM83, bus mémoire et horloge en cycles.
+- [ ] Implémenter les instructions SM83 et CB nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore, puis reprendre celles qui conviennent au nouveau modèle.
+- [ ] Mettre en place les accès mémoire, les interruptions et les premiers points de contrôle de timing nécessaires au programme.
 - [ ] Ajouter un point de contrôle déterministe et un premier test de réexécution.
 - [ ] Introduire une interface C minimale si elle est réellement utilisée par le test d'intégration.
 
-Sortie : un programme synthétique écrit pour RavenHybride s'exécute avec les registres, la mémoire et le nombre de cycles attendus. Aucun moteur générique spéculatif.
+Sortie : un programme synthétique CGB écrit pour RavenHybride s'exécute avec les registres, la mémoire et le nombre de cycles attendus. Aucun moteur générique spéculatif.
 
-## Phase 2 - RavenGBA de référence
+## Phase 2 - Cœur CGB de référence
 
-- [ ] Étendre l'ARM7TDMI, le pipeline, les exceptions, les wait states et la prélecture, selon les preuves matérielles.
-- [ ] Ajouter progressivement les interruptions, timers, DMA, PPU, APU, entrées et cartouches.
-- [ ] Introduire le chargement validé, les sauvegardes et les états instantanés versionnés au moment où ils deviennent nécessaires.
-- [ ] Créer les tests des composants et les tests d'intégration, recueillir les premières mesures de temps de trame et de précision.
+- [ ] Compléter le CPU SM83, les deux familles de décodage, les interruptions et les particularités de HALT, STOP et du changement de vitesse.
+- [ ] Implémenter la mémoire CGB, les banques de VRAM et WRAM, les timers, les palettes, les DMA et les entrées, selon les preuves matérielles.
+- [ ] Développer le PPU avec ses timings de lignes et accès mémoire, puis l'APU. Donner la priorité au mode CGB natif.
+- [ ] Ajouter les contrôleurs de cartouche nécessaires, la sauvegarde batterie, un démarrage sans BIOS propriétaire et les états instantanés versionnés.
+- [ ] Tester les composants avec les programmes synthétiques et les suites publiques pertinentes, sans versionner leurs ROM. Mesurer la précision et la performance avant toute optimisation.
 - [ ] Valider un premier adaptateur Libretro ou SDK minimal.
+- [ ] Après validation du mode CGB natif, compléter la compatibilité des jeux DMG sur CGB lorsque nécessaire, avec des tests dédiés.
 
-Sortie : programmes de test couvrant l'état matériel, le rendu et le son utiles, états instantanés reproductibles, premières limites de compatibilité documentées. Pas de déclaration de compatibilité générale sans résultats.
+Sortie : moteur CGB de référence testable, comprenant CPU, image, audio, entrées et mémoire de cartouche sur les scénarios retenus, états instantanés reproductibles et limites documentées. Le CGB peut rester interprété si ses performances sont suffisantes.
 
-## Phase 3 - Interpréteur par blocs
+## Phase 3 - Cœur GBA de référence
+
+- [ ] Réutiliser uniquement les fondations validées du CGB qui respectent les contraintes du GBA.
+- [ ] Développer l'ARM7TDMI (ARMv4T / Thumb), son pipeline, les exceptions, les wait states et la prélecture, selon les preuves matérielles.
+- [ ] Ajouter progressivement les interruptions, timers, DMA, PPU, APU, entrées et cartouches.
+- [ ] Adapter le chargement, les sauvegardes, les états instantanés et les interfaces seulement aux besoins du GBA.
+- [ ] Créer les tests des composants et les tests d'intégration, recueillir les premières mesures de temps de trame et de précision.
+
+Sortie : second moteur de référence avec programmes de test couvrant l'état matériel, le rendu et le son utiles, états instantanés reproductibles et limites de compatibilité documentées.
+
+## Phase 4 - Interpréteur par blocs
 
 - [ ] Profiler la référence GBA et identifier les coûts réels de décodage et d'accès mémoire.
 - [ ] Ajouter le cache de blocs pré-décodés et ses invalidations, uniquement si les mesures justifient ce chemin.
@@ -48,7 +63,7 @@ Sortie : programmes de test couvrant l'état matériel, le rendu et le son utile
 
 Sortie : exécution équivalente sur les scénarios définis, cache borné, résultats de performance documentés. Si le bénéfice est absent, conserver la référence et revoir l'approche.
 
-## Phase 4 - Recompilation dynamique originale
+## Phase 5 - Recompilation dynamique originale
 
 - [ ] Concevoir une représentation intermédiaire minimale pour les instructions réellement prises en charge. Garder la référence indépendante.
 - [ ] Prototyper un émetteur ARM64, puis x86-64, par petits groupes d'instructions.
@@ -58,16 +73,16 @@ Sortie : exécution équivalente sur les scénarios définis, cache borné, rés
 
 Sortie : backend expérimental utilisable de manière facultative, sans écart inexpliqué sur les tests retenus. Pas de JIT obligatoire pour toutes les consoles.
 
-## Phase 5 - GBC puis NDS
+## Phase 6 - Nintendo DS
 
-- [ ] Développer un cœur GB/GBC original avec un interpréteur adapté au SM83 et un timing PPU validé. Réutiliser uniquement les composants communs réellement compatibles.
+- [ ] Réutiliser uniquement les composants CGB ou GBA déjà validés et réellement compatibles avec le matériel DS.
 - [ ] Développer les CPU ARM de la DS, le bus, l'IPC, les DMA et un ordonnanceur déterministe à deux processeurs.
 - [ ] Ajouter la vidéo 2D et 3D de référence, l'audio, les entrées et les cartouches.
 - [ ] Utiliser les preuves de timing inter-CPU avant d'envisager la parallélisation. Étendre l'exécution par blocs ou le JIT seulement après validation du modèle propre à la DS.
 
-Sortie : cœurs de référence testables séparément et résultats de précision et de vitesse documentés. GBC peut rester interprété si cela est suffisant.
+Sortie : cœur DS de référence testable séparément et résultats de précision et de vitesse documentés.
 
-## Phase 6 - Nintendo 64
+## Phase 7 - Nintendo 64
 
 - [ ] Implémenter le VR4300, le TLB, les exceptions et le bus de référence.
 - [ ] Ajouter le RSP scalaire et vectoriel, le RDP logiciel, les interfaces vidéo et audio, ainsi que les DMA.
@@ -76,7 +91,7 @@ Sortie : cœurs de référence testables séparément et résultats de précisio
 
 Sortie : tests matériels et graphiques reproductibles, limites explicites, référence utilisable pour comparer une exécution recompilée. Aucun objectif artificiel de FPS avant les mesures.
 
-## Phase 7 - Accélération graphique hybride
+## Phase 8 - Accélération graphique hybride
 
 - [ ] Profiler les moteurs logiciels de GBA, NDS et N64. Prioriser les charges 3D où le bénéfice est tangible.
 - [ ] Ajouter du SIMD portable ou spécialisé, puis un rendu parallèle respectant les dépendances.
@@ -84,9 +99,9 @@ Sortie : tests matériels et graphiques reproductibles, limites explicites, réf
 - [ ] Étendre le backend GPU aux étapes dont les règles sont comprises. Vérifier couleurs, couverture, profondeur, mémoire, synchronisation et lecture de résultats par le CPU.
 - [ ] Prévoir un retour au logiciel selon la capacité du GPU, les permissions ou les résultats de validation.
 
-Sortie : comparaison logiciel/GPU sur des captures et états de référence, mesures sur appareils réels, politique de sélection et de repli documentée. Pas de rendu matériel obligatoire pour GBC ou GBA.
+Sortie : comparaison logiciel/GPU sur des captures et états de référence, mesures sur appareils réels, politique de sélection et de repli documentée. Pas de rendu matériel obligatoire pour CGB ou GBA.
 
-## Phase 8 - Intégration et stabilisation
+## Phase 9 - Intégration et stabilisation
 
 - [ ] Stabiliser le SDK C++, l'ABI C et les adaptateurs Libretro pour les cœurs effectivement prêts.
 - [ ] Valider les formats de sauvegarde et d'état, les reprises, l'audio, les entrées, la vidéo et les erreurs sur chaque plateforme déclarée.
