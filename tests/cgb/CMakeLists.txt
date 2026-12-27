@@ -73,3 +73,7 @@ add_test(NAME cgb_sampler COMMAND cgb_sampler_test)
 add_executable(cgb_cartridge_test cartridge_test.cpp)
 target_link_libraries(cgb_cartridge_test PRIVATE raven_cgb)
 add_test(NAME cgb_cartridge COMMAND cgb_cartridge_test)
+
+add_executable(cgb_mbc1_test mbc1_test.cpp)
+target_link_libraries(cgb_mbc1_test PRIVATE raven_cgb)
+add_test(NAME cgb_mbc1 COMMAND cgb_mbc1_test)

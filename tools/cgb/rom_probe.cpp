@@ -1,6 +1,5 @@
 #include "cpu/cpu.hpp"
 
-#include <array>
 #include <charconv>
 #include <cstdint>
 #include <cstdlib>
@@ -9,14 +8,20 @@
 #include <iostream>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 using namespace ravenhybride::cgb;
 
 namespace {
-using Rom = std::array<std::uint8_t, Bus::rom_size>;
+using Rom = std::vector<std::uint8_t>;
 
 bool read_rom(const char* path, Rom& rom) {
-    std::ifstream input(path, std::ios::binary);
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    const auto length = static_cast<std::streamoff>(input.tellg());
+    if (length < static_cast<std::streamoff>(Cartridge::rom_size) ||
+        length > static_cast<std::streamoff>(Cartridge::max_rom_size)) return false;
+    rom.resize(static_cast<std::size_t>(length));
+    input.seekg(0);
     if (!input.read(reinterpret_cast<char*>(rom.data()), static_cast<std::streamsize>(rom.size())) ||
         input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
     return true;
@@ -71,7 +76,7 @@ int run_probe(const Rom& rom, std::uint64_t budget) {
 
 int main(int argc, char** argv) {
     if (argc != 3) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only de 32 Kio> <1..100000000 steps>\n";
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only ou MBC1> <1..100000000 steps>\n";
         return EXIT_FAILURE;
     }
     std::uint64_t budget{};
@@ -81,12 +86,12 @@ int main(int argc, char** argv) {
         std::cerr << "Budget invalide\n";
         return EXIT_FAILURE;
     }
-    Rom rom{};
-    if (!read_rom(argv[1], rom)) {
-        std::cerr << "ROM illisible ou taille différente de 32 Kio\n";
-        return EXIT_FAILURE;
-    }
     try {
+        Rom rom;
+        if (!read_rom(argv[1], rom)) {
+            std::cerr << "ROM illisible ou taille hors limites (32 Kio à 2 Mio)\n";
+            return EXIT_FAILURE;
+        }
         return run_probe(rom, budget);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

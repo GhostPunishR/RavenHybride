@@ -11,7 +11,7 @@ public:
     [[nodiscard]] bool active() const noexcept { return active_; }
 
     void start(std::uint8_t page) {
-        if ((page >= 0xa0 && page < 0xc0) || page >= 0xe0)
+        if (page >= 0xe0)
             throw std::runtime_error("Source OAM DMA CGB non implémentée");
         page_ = page;
         pending_ = true;
@@ -38,7 +38,7 @@ public:
     [[nodiscard]] bool blocks(std::uint16_t address) const noexcept {
         if (!active_ || address >= 0xff00) return false;
         if (address >= 0xfe00) return true;
-        if (source_ < 0x8000) return address < 0xc000;
+        if (source_ < 0x8000 || (source_ >= 0xa000 && source_ < 0xc000)) return address < 0xc000;
         if (source_ < 0xa000) return address >= 0x8000 && address < 0xa000;
         return address >= 0xc000;
     }

@@ -1,15 +1,19 @@
 #pragma once
 
-#include <array>
+#include "cartridge/mbc1.hpp"
+
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace ravenhybride::cgb {
 
 class Cartridge {
 public:
-    static constexpr std::size_t rom_size = 0x8000;
+    static constexpr std::size_t rom_size = 0x8000; // ROM-only et taille minimale.
+    static constexpr std::size_t max_rom_size = 0x200000; // MBC1 standard.
     enum class ImageKind { validated, synthetic };
 
     // Les programmes synthétiques sans en-tête doivent être explicitement identifiés.
@@ -20,11 +24,15 @@ public:
     }
 
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
-    // ROM-only : aucune commande de banque ni RAM externe.
-    void write(std::uint16_t, std::uint8_t) noexcept {}
+    void write(std::uint16_t address, std::uint8_t value) noexcept;
 
 private:
-    std::array<std::uint8_t, rom_size> rom_{};
+    [[nodiscard]] bool ram_accessible(std::uint16_t address) const noexcept;
+    [[nodiscard]] std::size_t ram_offset(std::uint16_t address) const noexcept;
+
+    std::vector<std::uint8_t> rom_;
+    std::vector<std::uint8_t> ram_;
+    std::optional<Mbc1> mbc1_;
 };
 
 } // namespace ravenhybride::cgb

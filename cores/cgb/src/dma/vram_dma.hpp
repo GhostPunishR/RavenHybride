@@ -36,7 +36,7 @@ public:
         }
         const unsigned length = ((value & 0x7fu) + 1) * 16;
         if (!(source_ < 0x8000 && source_ + length <= 0x8000) &&
-            !(source_ >= 0xc000 && source_ + length <= 0xe000))
+            !(source_ >= 0xa000 && source_ + length <= 0xe000))
             throw std::runtime_error("Source VDMA CGB non implémentée");
         if (destination_ >= 0x2000)
             throw std::runtime_error("Destination VDMA hors banque");
