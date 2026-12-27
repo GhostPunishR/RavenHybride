@@ -1,0 +1,35 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace ravenhybride::cgb {
+
+// CH3 natif CGB : 32 échantillons de quatre bits, sans enveloppe.
+class WaveChannel {
+public:
+    [[nodiscard]] static constexpr bool ram_address(std::uint16_t address) noexcept {
+        return address >= 0xff30 && address <= 0xff3f;
+    }
+    [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
+    void write(std::uint16_t address, std::uint8_t value, unsigned next_step) noexcept;
+    void tick(unsigned dots) noexcept;
+    void clock_length() noexcept;
+    void reset() noexcept;
+    [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] std::uint8_t output() const noexcept;
+
+private:
+    [[nodiscard]] std::size_t ram_index(std::uint16_t address) const noexcept;
+    [[nodiscard]] unsigned period() const noexcept { return (2048u - frequency_) * 2u; }
+    void trigger(unsigned next_step) noexcept;
+
+    std::array<std::uint8_t, 16> ram_{};
+    unsigned frequency_{}, length_{}, volume_code_{};
+    unsigned timer_{4096}, position_{};
+    std::uint8_t sample_{};
+    bool active_{}, dac_enabled_{}, length_enabled_{};
+};
+
+} // namespace ravenhybride::cgb

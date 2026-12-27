@@ -6,5 +6,6 @@ add_library(raven_cgb STATIC
     src/ppu/obj_fetcher.cpp
     src/apu/apu.cpp
     src/apu/pulse_channel.cpp
+    src/apu/wave_channel.cpp
 )
 target_include_directories(raven_cgb PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")

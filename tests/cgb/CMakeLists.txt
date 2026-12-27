@@ -49,3 +49,7 @@ add_test(NAME cgb_integration COMMAND cgb_integration_test)
 add_executable(cgb_apu_test apu_test.cpp)
 target_link_libraries(cgb_apu_test PRIVATE raven_cgb)
 add_test(NAME cgb_apu COMMAND cgb_apu_test)
+
+add_executable(cgb_wave_test wave_test.cpp)
+target_link_libraries(cgb_wave_test PRIVATE raven_cgb)
+add_test(NAME cgb_wave COMMAND cgb_wave_test)
