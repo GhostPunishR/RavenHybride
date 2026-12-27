@@ -7,7 +7,7 @@ La preuve n'est pas le runtime de RavenHybride. Elle compile une petite biblioth
 - CMake 4.2.3 et Ninja 1.13.0 : versions fixées en CI.
 - Rust 1.101.0, édition 2024 : fixé par rust-toolchain.toml.
 - Linux : GCC 14 ; macOS : LLVM 18 ; Windows : Clang avec outils MSVC. Les versions exactes des compilateurs installés sont affichées en CI, pas encore épinglées au patch.
-- Android : NDK r30 (30.0.16248370), ARM64, API 24. Le test Android est une compilation et une édition de liens, pas une exécution sur appareil.
+- Android : NDK r30 (30.0.16248370), ARM64, API 24. Téléchargement de l'archive officielle par la CI avec contrôle SHA-1, indépendamment de sdkmanager. Le test Android est une compilation et une édition de liens, pas une exécution sur appareil.
 - Python 3.12 : uniquement pour la vérification des textes.
 
 C++26 est exigé sans retour silencieux à C++23. La compilation vérifie le mode du langage et utilise le message constexpr de static_assert seulement si sa macro de fonctionnalité est disponible. La preuve affiche également la disponibilité de la macro de bibliothèque SIMD. Aucune fonctionnalité avancée de réflexion ou de contrat n'est requise pour le démarrage.
@@ -34,4 +34,4 @@ Sous Windows, utiliser un environnement développeur MSVC et sélectionner une c
 | macOS | Compilation C++26, liaison Rust et exécution |
 | Android ARM64 | Compilation et liaison, puis exécution sur appareil séparément |
 
-Premier contrôle local : GCC 14.2.0 compile la bibliothèque C++ en mode C++26 (202400). Un appel de l'ABI C depuis Python via ctypes valide les cinq valeurs, et la macro SIMD n'est pas disponible dans cette configuration. CMake, Ninja, Rust et le NDK sont absents de l'environnement local ; aucune liaison Rust ni exécution sur les autres plateformes n'y a été validée. Les plateformes CI sont configurées mais leurs résultats doivent être observés avant de cocher les objectifs correspondants dans ROADMAP.md. Le CGB commencera après la validation de la phase 0.
+Premier contrôle local : GCC 14.2.0 compile la bibliothèque C++ en mode C++26 (202400). Un appel de l'ABI C depuis Python via ctypes valide les cinq valeurs, et la macro SIMD n'est pas disponible dans cette configuration. CMake, Ninja, Rust et le NDK sont absents de l'environnement local ; aucune liaison Rust ni exécution sur les autres plateformes n'y a été validée. La première CI Linux (exécution 52033869139) confirme la compilation GCC 14.2.0, l'édition de liens Rust 1.101.0 et le test CTest, sans échec. La première tentative Android a échoué avant compilation (sdkmanager absent du runner). La récupération directe du NDK officiel remplace cette étape. Les autres résultats doivent être observés avant de cocher les objectifs correspondants dans ROADMAP.md. Le CGB commencera après la validation de la phase 0.

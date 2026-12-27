@@ -12,7 +12,7 @@ La Game Boy Color (CGB) est le premier cœur à développer après la phase 0. L
 
 ## Phase 0 - Toolchain et preuves minimales
 
-En cours. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. La compilation C++26 et les appels C avec GCC 14.2.0 ont été vérifiés localement ; la liaison Rust et les autres plateformes restent à valider.
+En cours. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. La compilation C++26 et les appels C avec GCC 14.2.0 ont été vérifiés localement. La CI Linux confirme la liaison Rust 1.101.0 et le test CTest. Les autres plateformes restent à valider.
 
 - [ ] Choisir et épingler les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification. Vérifier C++26 et les fonctionnalités utiles sur les chaînes cibles.
 - [ ] Construire une petite preuve C++26 et un échange C++/Rust via ABI C. Pas de framework d'émulation à ce stade.
