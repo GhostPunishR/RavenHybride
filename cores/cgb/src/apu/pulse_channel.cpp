@@ -12,9 +12,9 @@ std::uint8_t PulseChannel::read(Register reg) const noexcept {
     switch (reg) {
     case Register::sweep: return has_sweep_ ? static_cast<std::uint8_t>(0x80u | sweep_) : 0xff;
     case Register::duty: return static_cast<std::uint8_t>(0x3fu | (duty_ << 6u));
-    case Register::envelope: return envelope_;
+    case Register::envelope: return envelope_.read();
     case Register::period_low: return 0xff;
-    case Register::control: return static_cast<std::uint8_t>(0xbfu | (length_enabled_ ? 0x40u : 0u));
+    case Register::control: return static_cast<std::uint8_t>(0xbfu | (length_.enabled() ? 0x40u : 0u));
     default: return 0xff;
     }
 }
@@ -28,22 +28,18 @@ void PulseChannel::write(Register reg, std::uint8_t value, unsigned next_step) n
         break;
     case Register::duty:
         duty_ = static_cast<std::uint8_t>(value >> 6u);
-        length_ = 64u - (value & 0x3fu);
+        length_.load(64u - (value & 0x3fu));
         break;
     case Register::envelope:
-        envelope_ = value;
-        if (!dac_enabled()) active_ = false;
+        envelope_.write(value);
+        if (!envelope_.dac_enabled()) active_ = false;
         break;
     case Register::period_low:
         frequency_ = (frequency_ & 0x700u) | value;
         break;
     case Register::control: {
         frequency_ = (frequency_ & 0xffu) | ((value & 7u) << 8u);
-        const bool enable_length = (value & 0x40u) != 0;
-        // Révision CGB tardive : activation entre deux tops de longueur.
-        const bool extra_length = !length_enabled_ && enable_length && (next_step & 1u) != 0;
-        length_enabled_ = enable_length;
-        if (extra_length) clock_length();
+        if (length_.set_enabled((value & 0x40u) != 0, next_step)) active_ = false;
         if ((value & 0x80u) != 0) trigger(next_step);
         break;
     }
@@ -53,12 +49,11 @@ void PulseChannel::write(Register reg, std::uint8_t value, unsigned next_step) n
 
 void PulseChannel::trigger(unsigned next_step) noexcept {
     const bool playing = active_;
-    active_ = dac_enabled();
-    if (length_ == 0) length_ = length_enabled_ && (next_step & 1u) != 0 ? 63u : 64u;
+    active_ = envelope_.dac_enabled();
+    length_.reload_if_empty(64, next_step);
     // Délais de référence de RavenCore, position conservée au redéclenchement.
     timer_ = (period() + (playing ? 4u : 8u)) | (timer_ & 3u);
-    volume_ = envelope_ >> 4u;
-    envelope_timer_ = timer_pace(envelope_ & 7u) + (next_step == 7 ? 1u : 0u);
+    envelope_.trigger(next_step);
     if (!has_sweep_) return;
     shadow_ = frequency_;
     sweep_timer_ = timer_pace(sweep_ >> 4u);
@@ -83,23 +78,15 @@ std::uint8_t PulseChannel::output() const noexcept {
     // Bit n : niveau du pas n pour les quatre rapports cycliques.
     constexpr std::array<unsigned, 4> patterns{0x80, 0x81, 0xe1, 0x7e};
     return active_ && !first_sample_ && (patterns[sample_duty_] & (1u << position_)) != 0
-        ? static_cast<std::uint8_t>(volume_) : 0;
+        ? envelope_.volume() : 0;
 }
 
 void PulseChannel::clock_length() noexcept {
-    if (length_enabled_ && length_ != 0 && --length_ == 0) active_ = false;
+    if (length_.clock()) active_ = false;
 }
 
 void PulseChannel::clock_envelope() noexcept {
-    if (!active_ || envelope_timer_ == 0 || --envelope_timer_ != 0) return;
-    const unsigned pace = envelope_ & 7u;
-    envelope_timer_ = timer_pace(pace);
-    if (pace == 0) return;
-    if ((envelope_ & 8u) != 0) {
-        if (volume_ < 15) ++volume_;
-    } else if (volume_ != 0) {
-        --volume_;
-    }
+    if (active_) envelope_.clock();
 }
 
 unsigned PulseChannel::sweep_frequency() noexcept {

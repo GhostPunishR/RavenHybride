@@ -1,5 +1,7 @@
 #pragma once
 
+#include "apu/channel_counters.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -26,10 +28,11 @@ private:
     void trigger(unsigned next_step) noexcept;
 
     std::array<std::uint8_t, 16> ram_{};
-    unsigned frequency_{}, length_{}, volume_code_{};
+    LengthCounter length_{};
+    unsigned frequency_{}, volume_code_{};
     unsigned timer_{4096}, position_{};
     std::uint8_t sample_{};
-    bool active_{}, dac_enabled_{}, length_enabled_{};
+    bool active_{}, dac_enabled_{};
 };
 
 } // namespace ravenhybride::cgb

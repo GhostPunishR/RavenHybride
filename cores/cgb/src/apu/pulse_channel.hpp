@@ -1,5 +1,7 @@
 #pragma once
 
+#include "apu/channel_counters.hpp"
+
 #include <cstdint>
 
 namespace ravenhybride::cgb {
@@ -23,13 +25,14 @@ private:
     void trigger(unsigned next_step) noexcept;
     [[nodiscard]] unsigned sweep_frequency() noexcept;
     [[nodiscard]] unsigned period() const noexcept { return (2048u - frequency_) * 4u; }
-    [[nodiscard]] bool dac_enabled() const noexcept { return (envelope_ & 0xf8u) != 0; }
 
-    std::uint8_t sweep_{}, duty_{}, envelope_{};
-    unsigned frequency_{}, length_{}, volume_{};
+    LengthCounter length_{};
+    VolumeEnvelope envelope_{};
+    std::uint8_t sweep_{}, duty_{};
+    unsigned frequency_{};
     unsigned timer_{8192}, position_{}, sample_duty_{};
-    unsigned envelope_timer_{}, sweep_timer_{}, shadow_{};
-    bool active_{}, length_enabled_{}, sweep_enabled_{}, negate_used_{};
+    unsigned sweep_timer_{}, shadow_{};
+    bool active_{}, sweep_enabled_{}, negate_used_{};
     bool first_sample_{true}, has_sweep_;
 };
 
