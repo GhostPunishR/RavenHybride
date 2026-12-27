@@ -3,7 +3,9 @@
 #include "interrupts/interrupt_controller.hpp"
 #include "memory/bus.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -37,6 +39,11 @@ public:
 
     [[nodiscard]] const CpuState& state() const noexcept { return state_; }
     [[nodiscard]] std::uint64_t step();
+
+    // Bloc CPU v1 uniquement, à une frontière de step(). Aucun cycle ajouté.
+    static constexpr std::size_t snapshot_size = 14;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
 
 private:
     [[nodiscard]] std::uint8_t fetch_opcode();

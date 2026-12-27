@@ -109,3 +109,7 @@ add_test(NAME cgb_rtc_battery COMMAND cgb_rtc_battery_test)
 add_executable(cgb_boot_test boot_test.cpp)
 target_link_libraries(cgb_boot_test PRIVATE raven_cgb)
 add_test(NAME cgb_boot COMMAND cgb_boot_test)
+
+add_executable(cgb_cpu_state_test cpu_state_test.cpp)
+target_link_libraries(cgb_cpu_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_cpu_state COMMAND cgb_cpu_state_test)

@@ -12,6 +12,49 @@ constexpr std::uint8_t half_carry_flag = 0x20;
 constexpr std::uint8_t carry_flag = 0x10;
 }
 
+bool Cpu::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = state_.a;
+    bytes[2] = state_.f;
+    bytes[3] = state_.b;
+    bytes[4] = state_.c;
+    bytes[5] = state_.d;
+    bytes[6] = state_.e;
+    bytes[7] = state_.h;
+    bytes[8] = state_.l;
+    bytes[9] = static_cast<std::uint8_t>(state_.sp);
+    bytes[10] = static_cast<std::uint8_t>(state_.sp >> 8);
+    bytes[11] = static_cast<std::uint8_t>(state_.pc);
+    bytes[12] = static_cast<std::uint8_t>(state_.pc >> 8);
+    bytes[13] = static_cast<std::uint8_t>(
+        (state_.ime ? 1u : 0u) | (state_.ei_pending ? 2u : 0u) |
+        (state_.halted ? 4u : 0u) | (state_.halt_bug ? 8u : 0u) |
+        (state_.stopped ? 16u : 0u));
+    return true;
+}
+
+bool Cpu::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1 || (bytes[2] & 0x0f) != 0)
+        return false;
+    const auto flags = bytes[13];
+    const bool halted = (flags & 4) != 0;
+    const bool halt_bug = (flags & 8) != 0;
+    const bool stopped = (flags & 16) != 0;
+    // HALT, HALT bug et STOP sont mutuellement exclusifs en frontière d'instruction.
+    if ((flags & 0xe0) != 0 || (halted && (halt_bug || stopped)) || (halt_bug && stopped))
+        return false;
+    state_ = {
+        .a = bytes[1], .f = bytes[2], .b = bytes[3], .c = bytes[4],
+        .d = bytes[5], .e = bytes[6], .h = bytes[7], .l = bytes[8],
+        .sp = static_cast<std::uint16_t>(bytes[9] | (bytes[10] << 8)),
+        .pc = static_cast<std::uint16_t>(bytes[11] | (bytes[12] << 8)),
+        .ime = (flags & 1) != 0, .ei_pending = (flags & 2) != 0,
+        .halted = halted, .halt_bug = halt_bug, .stopped = stopped
+    };
+    return true;
+}
+
 std::uint8_t Cpu::fetch_opcode() {
     if (state_.halt_bug) {
         state_.halt_bug = false;

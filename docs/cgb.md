@@ -537,3 +537,25 @@ Sources : [Pan Docs, Power-Up Sequence](https://gbdev.io/pandocs/Power_Up_Sequen
 Preuves : cgb_boot contrôle les deux indicateurs CGB, les registres CPU et matériels, la conservation du profil historique, le refus du profil post-boot sur une image synthétique non validée, la phase DIV, le démarrage sans DMA ni cycle fantôme, l'exécution d'un programme original qui observe A et la pile, deux instances qui produisent la même première trame blanche et l'absence de signal audio de démarrage. Les 28 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Sonde vérifiée en configurations stricte et instrumentée sur ROM synthétiques avec le nouveau profil, le profil historique et le rejet d'option invalide. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : états instantanés versionnés par sous-ensembles vérifiables, puis restauration complète de la machine ; le format de sauvegarde sur disque et la validation matérielle restent séparés.
+
+## État instantané CPU SM83 v1 (phase 2)
+
+La [CI 52181672136](https://github.com/GhostPunishR/RavenHybride/actions/runs/52181672136) du profil post-boot a réussi sur Linux, Windows et macOS, ainsi qu'en compilation Android.
+
+`Cpu::export_state` et `Cpu::import_state` échangent un bloc fixe de `Cpu::snapshot_size` (14 octets) à une frontière de `step()`, sans allocation, sans avancer le temps, ni modifier la mémoire ou les interruptions. Format indépendant de l'alignement, des pointeurs, de la taille des booléens et de l'endianité de l'hôte :
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-8 | A, F, B, C, D, E, H, L |
+| 9-10 | SP little-endian |
+| 11-12 | PC little-endian |
+| 13 | Bits 0-4 : IME, EI différé, HALT, HALT bug, STOP ; bits 5-7 réservés à zéro |
+
+Les deux opérations refusent toute taille différente de 14, sans écriture partielle. L'import refuse une version inconnue, les quatre bits bas de F non nuls, les bits réservés et l'activation simultanée de plusieurs modes HALT, HALT bug et STOP. Les combinaisons IME/EI et IME/HALT bug ne sont pas exclues : elles peuvent apparaître dans des séquences d'instructions. Cette validation structurelle n'impose pas toutes les contraintes d'accessibilité matérielle ni la cohérence interblocs. Aucun champ de profil de démarrage n'est nécessaire au CPU après son initialisation. Les registres IE/IF, le temps, la mémoire, les entrées, la vitesse, les DMA et les périphériques restent dans leurs composants respectifs ; ce bloc ne permet pas à lui seul de restaurer la machine.
+
+[RavenCore 473eeb0, cpu.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cpu/cpu.hpp) consulté pour l'inventaire des registres et indicateurs persistés. Nouveau format compact spécifique à l'état RavenHybride, sans reprise du BinaryWriter/BinaryReader ni du champ locked absent de son interpréteur.
+
+Preuves : cgb_cpu_state teste les octets du format, les registres 8/16 bits, les refus de taille, de version, de bits et de modes incompatibles sans altération du CPU ni du bus. Deux instances avec des bus équivalents rejouent les instructions, l'activation différée de IME, l'interruption avec pile, les accès WRAM, HALT, HALT bug et STOP avec réveil JOYP après restauration du seul CPU. Les 29 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions de la sonde ROM sont conservées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état des interruptions et de la mémoire du bus, puis cartouche, timers, DMA, entrées, PPU et APU avant un format machine complet et atomique. La persistance sur disque pourra utiliser Rust à cette frontière, sans le faire intervenir dans la boucle matérielle.
