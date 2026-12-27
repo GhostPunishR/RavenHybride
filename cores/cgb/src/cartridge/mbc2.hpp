@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <span>
 
 namespace ravenhybride::cgb {
@@ -37,6 +38,26 @@ public:
     void restore_ram(std::span<const std::uint8_t, ram_size> data) noexcept {
         for (std::size_t i = 0; i < cells_.size(); ++i)
             cells_[i] = static_cast<std::uint8_t>(data[i] & 0x0fu);
+    }
+
+    static constexpr std::size_t snapshot_size() noexcept { return 2 + ram_size; }
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size()) return false;
+        bytes[0] = static_cast<std::uint8_t>(bank_);
+        bytes[1] = static_cast<std::uint8_t>(ram_enabled_);
+        std::copy(cells_.begin(), cells_.end(), bytes.begin() + 2);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size() || bytes[0] > 15 || bytes[1] > 1)
+            return false;
+        const auto cells = bytes.subspan<2, ram_size>();
+        if (std::any_of(cells.begin(), cells.end(), [](auto cell) { return cell > 15; }))
+            return false;
+        bank_ = bytes[0]; ram_enabled_ = bytes[1] != 0;
+        restore_ram(cells);
+        return true;
     }
 
 private:

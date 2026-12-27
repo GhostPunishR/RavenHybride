@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <type_traits>
 
 namespace ravenhybride::cgb {
 
@@ -66,7 +67,7 @@ Layout validate_header(std::span<const std::uint8_t> image) {
 }
 } // namespace
 
-Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) {
+Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) : image_kind_(kind) {
     if (image.size() < rom_size || image.size() > max_rom_size)
         throw std::invalid_argument("Taille ROM hors limites (32 Kio à 8 Mio)");
     if (kind == ImageKind::synthetic) {
@@ -174,6 +175,47 @@ bool Cartridge::export_battery_rtc(std::span<std::uint8_t> output) const noexcep
 bool Cartridge::import_battery_rtc(std::span<const std::uint8_t> input) noexcept {
     auto* mbc3 = std::get_if<Mbc3>(&controller_);
     return battery_ && mbc3 && mbc3->import_battery_rtc(input);
+}
+
+std::array<std::uint8_t, 4> Cartridge::snapshot_header() const noexcept {
+    if (image_kind_ == ImageKind::synthetic) return {1, 0xff, 0, 0};
+    return {1, rom_[0x147], rom_[0x148], rom_[0x149]};
+}
+
+std::size_t Cartridge::snapshot_size() const noexcept {
+    const auto mapper_size = std::visit([](const auto& mapper) -> std::size_t {
+        if constexpr (std::is_same_v<std::decay_t<decltype(mapper)>, std::monostate>) return 0;
+        else return mapper.snapshot_size();
+    }, controller_);
+    return snapshot_header().size() + mapper_size + ram_.size();
+}
+
+bool Cartridge::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size()) return false;
+    const auto header = snapshot_header();
+    std::copy(header.begin(), header.end(), bytes.begin());
+    const auto mapper_bytes = bytes.subspan(header.size(), bytes.size() - header.size() - ram_.size());
+    const bool exported = std::visit([mapper_bytes](const auto& mapper) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(mapper)>, std::monostate>) return true;
+        else return mapper.export_state(mapper_bytes);
+    }, controller_);
+    if (!exported) return false;
+    std::copy(ram_.begin(), ram_.end(), bytes.last(ram_.size()).begin());
+    return true;
+}
+
+bool Cartridge::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    const auto header = snapshot_header();
+    if (bytes.size() != snapshot_size() || !std::equal(header.begin(), header.end(), bytes.begin()))
+        return false;
+    const auto mapper_bytes = bytes.subspan(header.size(), bytes.size() - header.size() - ram_.size());
+    const bool imported = std::visit([mapper_bytes](auto& mapper) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(mapper)>, std::monostate>) return true;
+        else return mapper.import_state(mapper_bytes);
+    }, controller_);
+    if (!imported) return false;
+    std::copy(bytes.last(ram_.size()).begin(), bytes.end(), ram_.begin());
+    return true;
 }
 
 } // namespace ravenhybride::cgb

@@ -586,3 +586,32 @@ Ces deux blocs et le bloc CPU s'échangent à une frontière de step(), et ne co
 Preuves : cgb_memory_state contrôle les formats exacts, toutes les banques et les miroirs, les extrémités, la conservation de chaque octet du bloc, les rejets atomiques, l'indépendance du temps, des IRQ, du timer, de KEY1 et des palettes. La reprise conjointe CPU/mémoire/IRQ sur deux bus équivalents vérifie le déclenchement de l'IRQ, la pile, une lecture de WRAM bancarisée et l'identité des états et cycles après reprise. Les 30 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales MBC5 des tranches récentes ne sont pas présentes dans cet environnement, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : bloc cartouche versionné, incluant la RAM volatile et batterie, les registres de banques et le RTC vivant/verrouillé ; l'identité de la cartouche et la validation complète seront nécessaires à la restauration machine.
+
+## État instantané de la cartouche v1 (phase 2)
+
+La [CI 52184003912](https://github.com/GhostPunishR/RavenHybride/actions/runs/52184003912) des blocs mémoire et IRQ a réussi sur Linux, Windows et macOS, ainsi qu'en compilation Android.
+
+`Cartridge::snapshot_size`, `export_state` et `import_state` échangent un bloc de taille exacte selon le contrôleur et la RAM physique. Le bus expose les opérations `cartridge_snapshot_size`, `export_cartridge_state` et `import_cartridge_state` sans avancer les cycles ni modifier les autres composants. Le bloc contient, dans l'ordre :
+
+- En-tête de 4 octets : version 1, type de cartouche, code taille ROM, code taille RAM. Pour une image synthétique sans validation d'en-tête : 1, FF, 0, 0.
+- Registres propres au contrôleur selon la table ci-dessous.
+- RAM externe physique intégrale, dans l'ordre des banques, indépendamment du verrou d'accès et de la présence d'une batterie. Pour MBC2, les cellules internes sont déjà comprises dans son bloc.
+
+| Contrôleur | Octets du contrôleur | Champs dans l'ordre |
+| --- | --- | --- |
+| ROM-only | 0 | Aucun |
+| MBC1 | 4 | LOW (5 bits), HIGH (2 bits), mode avancé, activation RAM |
+| MBC2 | 514 | Banque ROM brute (4 bits), activation RAM, 512 cellules (4 bits chacune) |
+| MBC3 sans RTC | 3 | Banque ROM brute (7 bits), sélection RAM/RTC (4 bits), activation RAM |
+| MBC3 avec RTC | 19 | Les 3 précédents, puis le bloc RTC de 16 octets |
+| MBC5 | 4 | Banque ROM 9 bits little-endian, registre RAM/rumble brut (4 bits), activation RAM |
+
+Le RTC inclut le bloc batterie v1 existant de 10 octets (version, 5 registres vivants et phase en dots little-endian), puis les 5 registres verrouillés et l'armement du latch (0 ou 1). Les valeurs calendaires hors plage mais représentables restent autorisées, conformément au modèle existant. Les formats batterie restent inchangés.
+
+Le bloc refuse tailles, versions, géométries, indicateurs, registres ou cellules incompatibles avant toute mutation. Le bit de vibration est restauré avec le registre RAM du MBC5 à vibration ; sur MBC5 standard il est un bit de sélection RAM. Les sélecteurs bruts non câblés et le choix zéro restent distincts des banques effectivement mappées. La ROM n'est ni copiée ni modifiée. Le contrôle de géométrie ne garantit pas l'identité des octets de la ROM : cette vérification reste un prérequis du futur format machine. Le bloc est destiné à une restauration sur la même image de cartouche, à une frontière de step().
+
+Sources : RavenCore 473eeb0, [mbc1.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc1.hpp), [mbc2.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc2.hpp), [mbc3.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc3.hpp) et [mbc5.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc5.hpp) consultés pour l'inventaire des registres persistés. Nouveau format adapté à la variante de contrôleur RavenHybride et à l'horloge en dots, sans reprendre les interfaces BinaryReader/BinaryWriter.
+
+Preuves : cgb_cartridge_state vérifie la taille et la géométrie, le format des registres, les refus atomiques, la RAM volatile MBC1 et MBC2, les miroirs MBC2, le RTC vivant/verrouillé MBC3 et sa reprise au passage jour 511 vers 0 avec Carry, le MBC5 banque 256 avec vibration et son mode standard à 16 banques RAM, ainsi que l'indépendance du temps et de la mémoire du bus. Les 31 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané des horloges du bus (M-cycles, dots, KEY1, transition de vitesse) et timer, puis DMA, entrées, PPU et APU avant la restauration complète de la machine.

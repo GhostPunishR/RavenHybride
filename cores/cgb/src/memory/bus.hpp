@@ -79,6 +79,14 @@ public:
         return cartridge_.import_battery_rtc(input);
     }
 
+    [[nodiscard]] std::size_t cartridge_snapshot_size() const noexcept { return cartridge_.snapshot_size(); }
+    [[nodiscard]] bool export_cartridge_state(std::span<std::uint8_t> bytes) const noexcept {
+        return cartridge_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_cartridge_state(std::span<const std::uint8_t> bytes) noexcept {
+        return cartridge_.import_state(bytes);
+    }
+
     // RAM physiques et sélecteurs de banques uniquement, à une frontière de step().
     static constexpr std::size_t memory_snapshot_size = 3 + 0x8000 + 2 * 0x2000 + 160 + 0x7f;
     [[nodiscard]] bool export_memory_state(std::span<std::uint8_t> bytes) const noexcept;

@@ -50,6 +50,25 @@ public:
         return rtc_ && rtc_->import_battery(input);
     }
 
+    [[nodiscard]] std::size_t snapshot_size() const noexcept {
+        return 3 + (rtc_ ? Rtc::snapshot_size : 0);
+    }
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size()) return false;
+        bytes[0] = static_cast<std::uint8_t>(rom_bank_);
+        bytes[1] = static_cast<std::uint8_t>(ram_selection_);
+        bytes[2] = static_cast<std::uint8_t>(ram_enabled_);
+        return !rtc_ || rtc_->export_state(bytes.subspan(3));
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size() || bytes[0] > 127 ||
+            bytes[1] > 15 || bytes[2] > 1) return false;
+        if (rtc_ && !rtc_->import_state(bytes.subspan(3))) return false;
+        rom_bank_ = bytes[0]; ram_selection_ = bytes[1]; ram_enabled_ = bytes[2] != 0;
+        return true;
+    }
+
 private:
     std::optional<Rtc> rtc_;
     unsigned rom_bank_{1}, ram_selection_{};

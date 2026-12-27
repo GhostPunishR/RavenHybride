@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -28,6 +29,24 @@ public:
     }
 
     [[nodiscard]] bool ram_enabled() const noexcept { return ram_enabled_; }
+
+    static constexpr std::size_t snapshot_size() noexcept { return 4; }
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size()) return false;
+        bytes[0] = static_cast<std::uint8_t>(low_);
+        bytes[1] = static_cast<std::uint8_t>(high_);
+        bytes[2] = static_cast<std::uint8_t>(advanced_);
+        bytes[3] = static_cast<std::uint8_t>(ram_enabled_);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size() || bytes[0] > 31 || bytes[1] > 3 ||
+            bytes[2] > 1 || bytes[3] > 1) return false;
+        low_ = bytes[0]; high_ = bytes[1];
+        advanced_ = bytes[2] != 0; ram_enabled_ = bytes[3] != 0;
+        return true;
+    }
 
 private:
     unsigned low_{}, high_{};

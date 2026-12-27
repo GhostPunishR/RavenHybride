@@ -117,3 +117,7 @@ add_test(NAME cgb_cpu_state COMMAND cgb_cpu_state_test)
 add_executable(cgb_memory_state_test memory_state_test.cpp)
 target_link_libraries(cgb_memory_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_memory_state COMMAND cgb_memory_state_test)
+
+add_executable(cgb_cartridge_state_test cartridge_state_test.cpp)
+target_link_libraries(cgb_cartridge_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_cartridge_state COMMAND cgb_cartridge_state_test)

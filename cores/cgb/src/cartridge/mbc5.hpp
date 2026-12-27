@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -28,6 +29,24 @@ public:
         return has_rumble_ && (ram_register_ & 8u) != 0;
     }
     [[nodiscard]] bool ram_enabled() const noexcept { return ram_enabled_; }
+
+    static constexpr std::size_t snapshot_size() noexcept { return 4; }
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size()) return false;
+        bytes[0] = static_cast<std::uint8_t>(rom_bank_);
+        bytes[1] = static_cast<std::uint8_t>(rom_bank_ >> 8);
+        bytes[2] = static_cast<std::uint8_t>(ram_register_);
+        bytes[3] = static_cast<std::uint8_t>(ram_enabled_);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size() || bytes[1] > 1 || bytes[2] > 15 || bytes[3] > 1)
+            return false;
+        rom_bank_ = bytes[0] | (static_cast<unsigned>(bytes[1]) << 8);
+        ram_register_ = bytes[2]; ram_enabled_ = bytes[3] != 0;
+        return true;
+    }
 
 private:
     unsigned rom_bank_{1}, ram_register_{};

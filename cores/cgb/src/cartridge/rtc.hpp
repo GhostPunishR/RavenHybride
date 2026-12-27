@@ -62,6 +62,28 @@ public:
         return true;
     }
 
+    // Le bloc batterie est préservé à l'identique, suivi du latch et de son armement.
+    static constexpr std::size_t snapshot_size = battery_size + 6;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size || !export_battery(bytes.first(battery_size))) return false;
+        for (std::size_t i = 0; i < latched_.size(); ++i) bytes[battery_size + i] = latched_[i];
+        bytes.back() = static_cast<std::uint8_t>(latch_armed_);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes.back() > 1) return false;
+        for (std::size_t i = 0; i < latched_.size(); ++i) {
+            const auto value = bytes[battery_size + i];
+            if ((value & masks[i]) != value) return false;
+        }
+        // Aucun refus possible après restauration des compteurs vivants.
+        if (!import_battery(bytes.first(battery_size))) return false;
+        for (std::size_t i = 0; i < latched_.size(); ++i) latched_[i] = bytes[battery_size + i];
+        latch_armed_ = bytes.back() != 0;
+        return true;
+    }
+
 private:
     static constexpr std::array<std::uint8_t, 5> masks{0x3f, 0x3f, 0x1f, 0xff, 0xc1};
 

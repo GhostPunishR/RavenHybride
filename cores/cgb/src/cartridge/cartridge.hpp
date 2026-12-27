@@ -5,6 +5,7 @@
 #include "cartridge/mbc3.hpp"
 #include "cartridge/mbc5.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -42,12 +43,19 @@ public:
     [[nodiscard]] bool export_battery_rtc(std::span<std::uint8_t> output) const noexcept;
     [[nodiscard]] bool import_battery_rtc(std::span<const std::uint8_t> input) noexcept;
 
+    // Etat instantané v1, distinct de la persistance batterie. Même géométrie exigée.
+    [[nodiscard]] std::size_t snapshot_size() const noexcept;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
+
 private:
+    [[nodiscard]] std::array<std::uint8_t, 4> snapshot_header() const noexcept;
     [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;
 
     std::vector<std::uint8_t> rom_;
     std::vector<std::uint8_t> ram_;
     std::variant<std::monostate, Mbc1, Mbc2, Mbc3, Mbc5> controller_;
+    ImageKind image_kind_;
     bool battery_{};
 };
 
