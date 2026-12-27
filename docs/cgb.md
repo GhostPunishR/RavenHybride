@@ -664,3 +664,24 @@ Sources : RavenCore 473eeb0, [oam_dma.hpp](https://github.com/GhostPunishR/Raven
 Preuves : cgb_dma_state contrôle le format, la taille et la validation atomique conjointe, le redémarrage OAM sur une autre source et les conflits de bus, le GDMA partiel avec CPU bloqué aux deux vitesses, la reprise HDMA en attente et entre les deux dots de copie, l'annulation y compris entre ces deux dots, le HBlank réel sur deux bus à phase PPU équivalente, la fin de banque et les registres partiellement écrits. Les 33 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané JOYP, incluant la sélection des lignes, les touches pressées et le réveil STOP en attente, puis PPU et APU avant la restauration complète de la machine.
+
+## État instantané JOYP v1 (phase 2)
+
+La [CI 52187000873](https://github.com/GhostPunishR/RavenHybride/actions/runs/52187000873) du bloc DMA a réussi sur Linux et macOS et en compilation Android ; Windows reste à confirmer.
+
+`Joypad::export_state` et `import_state` échangent un bloc fixe de `Joypad::snapshot_size` (4 octets), exposé par le bus via `joypad_snapshot_size`, `export_joypad_state` et `import_joypad_state`.
+
+| Octet | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1 | Sélection brute JOYP, bits 4 et 5 uniquement |
+| 2 | Touches pressées, bits 0 à 3 droite/gauche/haut/bas, bits 4 à 7 A/B/Select/Start |
+| 3 | Réveil STOP en attente (0 ou 1) |
+
+La taille exacte, la version, les bits réservés de sélection et la valeur booléenne du réveil sont validés avant toute mutation. Les huit bits des touches sont tous utilisables, y compris les touches de la rangée non sélectionnée. Les lignes JOYP lues sont dérivées des sélections et des touches, non dupliquées dans le bloc. L'import restaure les champs directement, sans appeler write/set_buttons, donc sans créer de front descendant, demander une IRQ ou avancer le temps. Le réveil mémorisé peut rester actif après relâchement des touches ou acquittement de IF ; ces états sont donc autorisés. IF/IE, l'horloge et l'état STOP du CPU appartiennent à leurs propres blocs.
+
+[RavenCore 473eeb0, joypad.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/input/joypad.hpp) consulté pour l'inventaire des champs persistés, le masque de sélection et le latch de réveil STOP. Format compact spécifique à RavenHybride, qui stocke les huit boutons dans un octet.
+
+Preuves : cgb_joypad_state vérifie le format exact, le profil post-boot, les rejets atomiques, les 2048 combinaisons de sélection, de touches et de réveil, les fronts après restauration, la consommation unique du réveil et la reprise conjointe CPU/IRQ/horloges/JOYP pendant STOP avec appui masqué et appui fugitif relâché après acquittement de IF. L'import n'altère ni la mémoire ni les cycles du bus. Les 34 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : états instantanés PPU par sous-ensembles, en commençant par LCD/STAT et les palettes, puis les fetchers et FIFO BG/OBJ, le rendu et l'APU avant la restauration complète de la machine.

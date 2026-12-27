@@ -102,6 +102,14 @@ public:
     [[nodiscard]] bool export_dma_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_dma_state(std::span<const std::uint8_t> bytes) noexcept;
 
+    static constexpr std::size_t joypad_snapshot_size = Joypad::snapshot_size;
+    [[nodiscard]] bool export_joypad_state(std::span<std::uint8_t> bytes) const noexcept {
+        return joypad_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_joypad_state(std::span<const std::uint8_t> bytes) noexcept {
+        return joypad_.import_state(bytes);
+    }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

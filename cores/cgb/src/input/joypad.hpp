@@ -2,7 +2,9 @@
 
 #include "interrupts/interrupt_controller.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -33,6 +35,26 @@ public:
         const bool pending = wake_;
         wake_ = false;
         return pending;
+    }
+
+    static constexpr std::size_t snapshot_size = 4;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = select_;
+        bytes[2] = pressed_;
+        bytes[3] = static_cast<std::uint8_t>(wake_);
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 ||
+            (bytes[1] & 0xcf) != 0 || bytes[3] > 1) return false;
+        // Restaurer les lignes directement, sans simuler un front JOYP ni demander une IRQ.
+        select_ = bytes[1];
+        pressed_ = bytes[2];
+        wake_ = bytes[3] != 0;
+        return true;
     }
 
 private:
