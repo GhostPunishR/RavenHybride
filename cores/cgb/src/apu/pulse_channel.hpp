@@ -19,6 +19,7 @@ public:
     void clock_sweep() noexcept;
     void clock_envelope() noexcept;
     [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] bool dac_enabled() const noexcept { return envelope_.dac_enabled(); }
     [[nodiscard]] std::uint8_t output() const noexcept;
 
 private:

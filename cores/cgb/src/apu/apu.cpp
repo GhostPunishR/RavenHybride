@@ -65,6 +65,16 @@ void Apu::write(std::uint16_t address, std::uint8_t value, bool divider_high) no
     }
 }
 
+StereoLevel Apu::audio_level() const noexcept {
+    if (!powered_) return {};
+    return mix_stereo({{
+        {pulse1_.output(), pulse1_.dac_enabled()},
+        {pulse2_.output(), pulse2_.dac_enabled()},
+        {wave_.output(), wave_.dac_enabled()},
+        {noise_.output(), noise_.dac_enabled()},
+    }}, nr50_, nr51_);
+}
+
 void Apu::power_down() noexcept {
     pulse1_ = PulseChannel{true};
     pulse2_ = PulseChannel{false};

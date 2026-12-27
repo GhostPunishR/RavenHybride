@@ -15,6 +15,7 @@ public:
     void clock_length() noexcept { if (length_.clock()) active_ = false; }
     void clock_envelope() noexcept { if (active_) envelope_.clock(); }
     [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] bool dac_enabled() const noexcept { return envelope_.dac_enabled(); }
     [[nodiscard]] std::uint8_t output() const noexcept;
 
 private:

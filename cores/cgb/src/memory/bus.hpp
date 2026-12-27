@@ -47,6 +47,8 @@ public:
     [[nodiscard]] const ScanlineRenderer::Framebuffer& framebuffer() const noexcept { return renderer_.framebuffer(); }
     [[nodiscard]] std::uint64_t frames() const noexcept { return renderer_.frames(); }
 
+    [[nodiscard]] StereoLevel audio_level() const noexcept { return apu_.audio_level(); }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

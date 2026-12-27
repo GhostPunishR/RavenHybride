@@ -2,6 +2,7 @@
 
 #include "apu/noise_channel.hpp"
 #include "apu/pulse_channel.hpp"
+#include "apu/stereo_mixer.hpp"
 #include "apu/wave_channel.hpp"
 
 namespace ravenhybride::cgb {
@@ -14,6 +15,8 @@ public:
     }
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
     void write(std::uint16_t address, std::uint8_t value, bool divider_high) noexcept;
+    // Niveau stéréo brut, sans faire avancer le temps.
+    [[nodiscard]] StereoLevel audio_level() const noexcept;
     void tick(unsigned dots) noexcept;
     void clock_divider_falling_edge() noexcept;
 

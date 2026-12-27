@@ -20,6 +20,7 @@ public:
     void clock_length() noexcept;
     void reset() noexcept;
     [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] bool dac_enabled() const noexcept { return dac_enabled_; }
     [[nodiscard]] std::uint8_t output() const noexcept;
 
 private:
