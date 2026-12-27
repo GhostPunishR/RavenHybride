@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(raven_phase0 SHARED phase0/probe.cpp)
+add_library(raven_phase0 SHARED tests/toolchain/probe.cpp)
 
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 find_program(RUSTC_EXECUTABLE rustc REQUIRED)
@@ -33,10 +33,10 @@ set(probe_exe "${cargo_dir}/${RAVEN_RUST_TARGET}/release/ravenhybride_phase0${CM
 add_custom_command(OUTPUT "${probe_exe}"
     COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${cargo_dir}"
         "${CARGO_EXECUTABLE}" rustc --locked --release --target "${RAVEN_RUST_TARGET}"
-        --manifest-path "${CMAKE_SOURCE_DIR}/phase0/Cargo.toml"
+        --manifest-path "${CMAKE_SOURCE_DIR}/tests/toolchain/Cargo.toml"
         -- -L "native=$<TARGET_LINKER_FILE_DIR:raven_phase0>"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-    DEPENDS raven_phase0 phase0/probe.rs phase0/Cargo.toml phase0/Cargo.lock rust-toolchain.toml
+    DEPENDS raven_phase0 tests/toolchain/probe.rs tests/toolchain/Cargo.toml tests/toolchain/Cargo.lock rust-toolchain.toml
     VERBATIM)
 add_custom_target(phase0_abi ALL DEPENDS "${probe_exe}")
 

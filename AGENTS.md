@@ -45,6 +45,7 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 - Minimum de code nécessaire pour satisfaire le besoin actuel. Privilégier une solution directe, lisible, testable et mesurable.
 - Pas de génération de code inutile, de scaffolding massif, de fichiers vides, de stubs décoratifs, de fonctions jamais utilisées, de couches abstraites anticipées ou de duplication.
 - Ne pas générer une console entière, un catalogue de registres ou une architecture complète en avance sur la phase active.
+- Organiser les dossiers par responsabilité fonctionnelle, jamais par numéro ou nom de phase. Les preuves de toolchain résident dans tests/toolchain/. Les cœurs, le runtime et les autres composants suivent l'architecture du projet uniquement lorsqu'ils sont nécessaires.
 - Mutualiser uniquement une responsabilité réellement commune, démontrée par les usages et les contraintes de timing.
 - La génération de code n'est permise que si elle résout un besoin concret : tables de décodage dérivées d'une spécification, compilation JIT, shaders ou données de test reproductibles. Justifier le besoin, identifier la source de vérité et vérifier la reproductibilité.
 - Préférer un calcul à la compilation ou une petite fonction à un grand fichier généré. Ne pas versionner les sorties de build, les binaires JIT ou les shaders compilés sans raison explicitement approuvée.
