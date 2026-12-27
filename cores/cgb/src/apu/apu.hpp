@@ -1,5 +1,6 @@
 #pragma once
 
+#include "apu/high_pass_filter.hpp"
 #include "apu/noise_channel.hpp"
 #include "apu/pulse_channel.hpp"
 #include "apu/stereo_mixer.hpp"
@@ -17,15 +18,19 @@ public:
     void write(std::uint16_t address, std::uint8_t value, bool divider_high) noexcept;
     // Niveau stéréo brut, sans faire avancer le temps.
     [[nodiscard]] StereoLevel audio_level() const noexcept;
+    [[nodiscard]] FilteredStereoLevel filtered_audio_level() const noexcept;
     void tick(unsigned dots) noexcept;
     void clock_divider_falling_edge() noexcept;
 
 private:
     void power_down() noexcept;
+    [[nodiscard]] bool any_dac_enabled() const noexcept;
+    void tick_generators(unsigned dots) noexcept;
 
     PulseChannel pulse1_{true}, pulse2_{false};
     WaveChannel wave_{};
     NoiseChannel noise_{};
+    HighPassFilter filter_{};
     std::uint8_t nr50_{}, nr51_{};
     unsigned next_step_{};
     bool powered_{}, skip_edge_{};

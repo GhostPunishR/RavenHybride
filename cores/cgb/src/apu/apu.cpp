@@ -75,6 +75,15 @@ StereoLevel Apu::audio_level() const noexcept {
     }}, nr50_, nr51_);
 }
 
+bool Apu::any_dac_enabled() const noexcept {
+    return powered_ && (pulse1_.dac_enabled() || pulse2_.dac_enabled() ||
+                        wave_.dac_enabled() || noise_.dac_enabled());
+}
+
+FilteredStereoLevel Apu::filtered_audio_level() const noexcept {
+    return filter_.level(audio_level(), any_dac_enabled());
+}
+
 void Apu::power_down() noexcept {
     pulse1_ = PulseChannel{true};
     pulse2_ = PulseChannel{false};
@@ -87,6 +96,18 @@ void Apu::power_down() noexcept {
 
 void Apu::tick(unsigned dots) noexcept {
     if (!powered_) return;
+    // Déconnexion de tous les DAC : conserver la charge des condensateurs.
+    if (!any_dac_enabled() || (nr51_ == 0 && filter_.zero_charge())) {
+        tick_generators(dots);
+        return;
+    }
+    for (unsigned dot = 0; dot < dots; ++dot) {
+        filter_.tick(audio_level());
+        tick_generators(1);
+    }
+}
+
+void Apu::tick_generators(unsigned dots) noexcept {
     pulse1_.tick(dots);
     pulse2_.tick(dots);
     wave_.tick(dots);
