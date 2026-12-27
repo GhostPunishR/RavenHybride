@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -9,6 +11,7 @@ namespace ravenhybride::cgb {
 class Rtc {
 public:
     static constexpr unsigned dots_per_second = 4194304;
+    static constexpr std::size_t battery_size = 10;
 
     void tick(unsigned dots) noexcept {
         if ((live_[4] & 0x40u) != 0) return;
@@ -30,13 +33,38 @@ public:
 
     void write(unsigned selection, std::uint8_t value) noexcept {
         if (selection < 8 || selection > 12) return;
-        constexpr std::array<std::uint8_t, 5> masks{0x3f, 0x3f, 0x1f, 0xff, 0xc1};
         const auto index = selection - 8;
         live_[index] = static_cast<std::uint8_t>(value & masks[index]);
         if (selection == 8) phase_ = 0;
     }
 
+    // Version 1 : cinq registres vivants et phase en dots sur quatre octets LE.
+    [[nodiscard]] bool export_battery(std::span<std::uint8_t> output) const noexcept {
+        if (output.size() != battery_size) return false;
+        output[0] = 1;
+        for (std::size_t i = 0; i < live_.size(); ++i) output[1 + i] = live_[i];
+        for (unsigned i = 0; i < 4; ++i)
+            output[6 + i] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(phase_) >> (8u * i));
+        return true;
+    }
+
+    [[nodiscard]] bool import_battery(std::span<const std::uint8_t> input) noexcept {
+        if (input.size() != battery_size || input[0] != 1) return false;
+        for (std::size_t i = 0; i < live_.size(); ++i)
+            if ((input[1 + i] & masks[i]) != input[1 + i]) return false;
+        std::uint32_t phase{};
+        for (unsigned i = 0; i < 4; ++i)
+            phase |= static_cast<std::uint32_t>(input[6 + i]) << (8u * i);
+        if (phase >= dots_per_second) return false;
+        for (std::size_t i = 0; i < live_.size(); ++i) live_[i] = input[1 + i];
+        phase_ = static_cast<unsigned>(phase);
+        // Le latch et son armement ne sont modifiés que par la commande du jeu.
+        return true;
+    }
+
 private:
+    static constexpr std::array<std::uint8_t, 5> masks{0x3f, 0x3f, 0x1f, 0xff, 0xc1};
+
     // Retenue calendaire uniquement depuis la dernière valeur valide.
     static bool advance(std::uint8_t& value, unsigned limit, unsigned mask) noexcept {
         if (value == limit - 1) {

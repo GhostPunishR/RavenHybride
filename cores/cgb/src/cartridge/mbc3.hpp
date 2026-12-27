@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -39,6 +40,14 @@ public:
     }
     void tick(unsigned dots) noexcept {
         if (rtc_) rtc_->tick(dots);
+    }
+
+    [[nodiscard]] std::size_t battery_rtc_size() const noexcept { return rtc_ ? Rtc::battery_size : 0; }
+    [[nodiscard]] bool export_battery_rtc(std::span<std::uint8_t> output) const noexcept {
+        return rtc_ && rtc_->export_battery(output);
+    }
+    [[nodiscard]] bool import_battery_rtc(std::span<const std::uint8_t> input) noexcept {
+        return rtc_ && rtc_->import_battery(input);
     }
 
 private:

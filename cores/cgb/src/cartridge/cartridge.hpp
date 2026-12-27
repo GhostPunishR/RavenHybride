@@ -37,6 +37,11 @@ public:
     [[nodiscard]] bool export_battery_ram(std::span<std::uint8_t> output) const noexcept;
     [[nodiscard]] bool import_battery_ram(std::span<const std::uint8_t> input) noexcept;
 
+    // Horloge batterie, distincte de la RAM physique et du latch volatile.
+    [[nodiscard]] std::size_t battery_rtc_size() const noexcept;
+    [[nodiscard]] bool export_battery_rtc(std::span<std::uint8_t> output) const noexcept;
+    [[nodiscard]] bool import_battery_rtc(std::span<const std::uint8_t> input) noexcept;
+
 private:
     [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;
 

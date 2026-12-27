@@ -68,6 +68,14 @@ public:
         return cartridge_.import_battery_ram(input);
     }
 
+    [[nodiscard]] std::size_t battery_rtc_size() const noexcept { return cartridge_.battery_rtc_size(); }
+    [[nodiscard]] bool export_battery_rtc(std::span<std::uint8_t> output) const noexcept {
+        return cartridge_.export_battery_rtc(output);
+    }
+    [[nodiscard]] bool import_battery_rtc(std::span<const std::uint8_t> input) noexcept {
+        return cartridge_.import_battery_rtc(input);
+    }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

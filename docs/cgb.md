@@ -491,3 +491,25 @@ Sources : [Pan Docs, The Cartridge Header](https://gbdev.io/pandocs/The_Cartridg
 Preuves : cgb_battery vérifie toutes les variantes batterie et leurs tailles RAM, l'absence de transfert sur les cartouches non persistantes et le RTC seul, la restauration dans une nouvelle instance, chaque octet de chaque banque, l'indépendance des registres, les tampons tronqués, trop longs et vides, l'absence de modification après refus, les nibbles et miroirs MBC2, ainsi que l'observation CPU et OAM DMA des données restaurées aux deux vitesses. Les 26 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions de la sonde ROM sont conservées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : persistance du RTC MBC3 déterministe, distincte de la RAM brute, avec validation des compteurs et de la fraction de seconde avant restauration. Aucun rattrapage de l'heure hôte sans décision explicite.
+
+
+## Persistance du RTC MBC3 (phase 2)
+
+La [CI 52180315163](https://github.com/GhostPunishR/RavenHybride/actions/runs/52180315163) de la RAM batterie a réussi sur Linux et Windows, ainsi qu'en compilation Android ; le job macOS reste à confirmer.
+
+Cartridge et Bus exposent `battery_rtc_size()`, `export_battery_rtc(std::span<std::uint8_t>)` et `import_battery_rtc(std::span<const std::uint8_t>)` sur le même principe que les transferts RAM, sans allocation ni cycle émulé. Seuls les types 0F et 10 possèdent un RTC batterie. Le type 0F est utilisable avec cette interface même en l'absence de RAM externe.
+
+Bloc RTC indépendant, version 1 (10 octets) :
+- Octet 0 : version 1.
+- Octets 1 à 5 : registres vivants secondes, minutes, heures, jour bas, jour haut (bit jour 8, Halt et Carry).
+- Octets 6 à 9 : phase fractionnaire en dots, entier non signé de 32 bits little-endian.
+
+Le bloc est encodé explicitement sans sérialiser la disposition mémoire d'une structure C++. L'import exige la taille et la version exactes, le respect des masques 3F/3F/1F/FF/C1 et une phase strictement inférieure à 4 194 304 dots. Les valeurs hors plage calendaire mais représentables par les bits du matériel restent acceptées, conformément au comportement existant du RTC. Une erreur laisse l'intégralité de l'état inchangée. Un export refusé ne modifie pas le tampon. Le bloc ne contient ni date hôte ni format de fichier global ; il n'est pas compatible avec le pied RTC de RavenCore et ne prétend pas être un fichier .sav standard.
+
+L'export n'effectue pas de latch. L'import restaure les registres vivants et la phase sans modifier la copie verrouillée, son armement, la sélection ROM/RAM/RTC ou l'activation RAM. Une nouvelle instance conserve sa copie verrouillée initiale jusqu'à la commande 00/01 ; la sauvegarde batterie n'est pas un état instantané. Le signal Halt suspend également la fraction restaurée. Carry reste sticky et la reprise après le jour 511 suit les règles existantes. La RAM et le RTC sont transférés séparément. Comme les transferts RAM, ces opérations sont réservées au propriétaire du cœur à une frontière d'exécution. Aucun accès disque, rattrapage du temps hors émulation, contrôle d'identité ROM ou checksum global n'est introduit.
+
+Source : [RavenCore 473eeb0, mbc3.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/mbc3.hpp) consulté pour la distinction entre horloge vivante et latch ainsi que l'encodage little-endian. RavenHybride utilise un bloc distinct sans époque hôte, adapté à son horloge en dots. Les masques et les comportements matériels restent ceux de la tranche RTC précédente.
+
+Preuves : cgb_rtc_battery vérifie les types avec et sans RTC, le format octet par octet, les tailles et versions invalides, les bits réservés, la phase hors limite, l'atomicité du refus, la reprise exacte dans une nouvelle instance, Halt et Carry lors du passage jour 511 vers 0, les valeurs hors plage représentables, l'indépendance RAM/latch/armement et sélection ROM et la reprise d'une seconde aux deux vitesses sans cycle de transfert. Les 27 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions de la sonde ROM sont conservées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : démarrage CGB sans BIOS propriétaire, avec état post-boot de référence ; les états instantanés versionnés et l'adaptateur de sauvegarde sur disque restent à développer.

@@ -161,4 +161,19 @@ bool Cartridge::import_battery_ram(std::span<const std::uint8_t> input) noexcept
     return true;
 }
 
+std::size_t Cartridge::battery_rtc_size() const noexcept {
+    const auto* mbc3 = std::get_if<Mbc3>(&controller_);
+    return battery_ && mbc3 ? mbc3->battery_rtc_size() : 0;
+}
+
+bool Cartridge::export_battery_rtc(std::span<std::uint8_t> output) const noexcept {
+    const auto* mbc3 = std::get_if<Mbc3>(&controller_);
+    return battery_ && mbc3 && mbc3->export_battery_rtc(output);
+}
+
+bool Cartridge::import_battery_rtc(std::span<const std::uint8_t> input) noexcept {
+    auto* mbc3 = std::get_if<Mbc3>(&controller_);
+    return battery_ && mbc3 && mbc3->import_battery_rtc(input);
+}
+
 } // namespace ravenhybride::cgb
