@@ -60,12 +60,13 @@ void Bus::tick_video(unsigned dots, bool halted) {
         }
         const auto previous_mode = lcd_.mode();
         if (lcd_.tick_pair()) {
-            renderer_.render_line(lcd_.ly(), lcd_.control(), vram_, bg_palette_);
+            renderer_.render_line(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_);
             vram_dma_.notify_hblank();
         }
         const auto mode = lcd_.mode();
         if (mode != previous_mode) {
             if (mode == Lcd::Mode::oam) renderer_.start_line(lcd_.ly());
+            if (mode == Lcd::Mode::drawing) renderer_.select_objects(lcd_.ly(), lcd_.control(), oam_);
             if (mode == Lcd::Mode::vblank) renderer_.finish_frame();
         }
     }

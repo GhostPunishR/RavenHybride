@@ -25,3 +25,7 @@ add_test(NAME cgb_ppu COMMAND cgb_ppu_test)
 add_executable(cgb_render_test render_test.cpp)
 target_link_libraries(cgb_render_test PRIVATE raven_cgb)
 add_test(NAME cgb_render COMMAND cgb_render_test)
+
+add_executable(cgb_sprite_test sprite_test.cpp)
+target_link_libraries(cgb_sprite_test PRIVATE raven_cgb)
+add_test(NAME cgb_sprite COMMAND cgb_sprite_test)

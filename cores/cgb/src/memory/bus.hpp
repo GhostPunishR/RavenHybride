@@ -60,7 +60,7 @@ private:
     std::array<std::uint8_t, rom_size> rom_{};
     std::array<std::uint8_t, 0x8000> wram_{};
     ScanlineRenderer::Vram vram_{};
-    std::array<std::uint8_t, 160> oam_{};
+    ScanlineRenderer::Oam oam_{};
     std::array<std::uint8_t, 0x7f> hram_{};
     InterruptController& interrupts_;
     Joypad joypad_;
