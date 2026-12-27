@@ -24,4 +24,13 @@ ctest --test-dir build -R cgb_cpu --output-on-failure
 
 Le test synthétique contrôle les registres, les drapeaux, la WRAM, le miroir et 33 M-cycles. Les tests séparés couvrent la priorité des interruptions, la pile, RETI, la désactivation après EI, les limites des opérations arithmétiques, un saut négatif et le refus explicite d'opérations hors périmètre.
 
-Contrôle local : GCC 14.2.0 en mode C++26, avec -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, test réussi. ASan et UBSan passent également avec detect_leaks=0, car LeakSanitizer est incompatible avec l'environnement d'exécution sous ptrace. Les builds CMake/CTest multiplateformes restent à observer en CI.
+Contrôle local : GCC 14.2.0 en mode C++26, avec -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, test réussi. ASan et UBSan passent également avec detect_leaks=0, car LeakSanitizer est incompatible avec l'environnement d'exécution sous ptrace. La [CI 52035499732](https://github.com/GhostPunishR/RavenHybride/actions/runs/52035499732), sur le commit [1054c5c](https://github.com/GhostPunishR/RavenHybride/commit/1054c5c451f34ef6c3569adb0cf62ec898c34518), confirme la validation multiplateforme :
+
+| Cible | Compilateur | Résultat |
+| --- | --- | --- |
+| Linux x86-64 | GCC 14.2.0 | 2/2 tests CTest réussis |
+| Windows x86-64 | Clang 19.1.5 | 2/2 tests CTest réussis |
+| macOS ARM64 | Clang 18.1.8 | 2/2 tests CTest réussis |
+| Android ARM64 | Clang 21.0.0, NDK r30 | Bibliothèque statique raven_cgb compilée ; exécution non vérifiée |
+
+Les deux tests natifs sont la preuve ABI C/Rust et le test cgb_cpu. Les trois exécutions natives confirment les 33 M-cycles attendus. La phase 1 est validée pour ce périmètre, pas pour l'ensemble du CPU ou du matériel CGB.

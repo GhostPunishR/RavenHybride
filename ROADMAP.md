@@ -8,13 +8,13 @@ L'architecture cible combine C++26, Rust aux frontières justifiées, exécution
 
 La Game Boy Color (CGB) est le premier cœur à développer après la phase 0. Le mode CGB natif est prioritaire. Les particularités du mode de compatibilité DMG sont traitées après validation du CGB, sans créer un moteur séparé.
 
-État initial : dépôt contenant seulement son README avant l'ajout de cette feuille de route et des règles du projet. Aucune fonctionnalité d'émulation, compilation ou compatibilité n'est encore validée.
+État actuel : preuve de toolchain et première tranche CGB validées en CI. Aucun jeu commercial ni compatibilité CGB complète n'est encore validé.
 
 ## Phase 0 - Toolchain et preuves minimales
 
-Socle validé par la CI 52034348342 sur les cibles prévues. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. La CI 52034708991 valide déjà Linux, Windows et Android après le renommage Cargo. La nouvelle exécution macOS reste en attente. La compilation C++26 et les appels C avec GCC 14.2.0 ont été vérifiés localement. La CI 52034348342 confirme la liaison Rust 1.101.0 et le test CTest sur Linux, Windows et macOS ARM64, ainsi que la compilation et la liaison ARM64 sur Android. L'exécution sur appareil Android reste à vérifier.
+Socle validé sur les quatre cibles par la [CI 52035499732](https://github.com/GhostPunishR/RavenHybride/actions/runs/52035499732), après le renommage Cargo et l'ajout du contrôle de version des compilateurs. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. Linux, Windows et macOS ARM64 exécutent la preuve ABI C/Rust et le test CGB. Android ARM64 compile et lie la preuve ABI et compile la bibliothèque CGB. L'exécution sur appareil Android reste à vérifier.
 
-- [x] Choisir les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification ; les versions CMake, Ninja, Rust et NDK sont épinglées. Les versions exactes des compilateurs CI observées sont consignées, et un contrôle de version a été ajouté pour détecter les écarts. La nouvelle CI doit confirmer ce contrôle.
+- [x] Choisir les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification ; les versions CMake, Ninja, Rust et NDK sont épinglées. Les versions exactes des compilateurs CI observées sont consignées, et un contrôle de version a été ajouté pour détecter les écarts. Le contrôle est validé sur les quatre jobs de la CI 52035499732.
 - [x] Construire une petite preuve C++26 et un échange C++/Rust via ABI C. Pas de framework d'émulation à ce stade.
 - [x] Adopter la licence GNU AGPL v3 et ajouter le texte intégral au dépôt.
 - [x] Vérifier la provenance et la licence AGPL v3 des composants CPU et bus CGB de RavenCore, ainsi que leur attribution d'origine. Voir [cgb.md](docs/cgb.md). Vérifier individuellement les futurs composants repris.
@@ -26,17 +26,19 @@ Sortie : preuve compilée et testée sur les cibles déclarées, matrice des fon
 
 ## Phase 1 - Première tranche verticale CGB
 
-En cours. [Première tranche CGB](docs/cgb.md) : le programme synthétique et ses tests passent localement avec GCC 14.2.0, y compris ASan et UBSan sans LeakSanitizer (restriction de l'environnement). La validation CMake/CTest sur la CI doit encore être observée. Le runtime commun n'est pas créé par anticipation ; le bus et l'horloge de cette tranche restent dans le cœur CGB.
+Validée. [Première tranche CGB](docs/cgb.md) : le programme synthétique et ses tests passent localement avec GCC 14.2.0, y compris ASan et UBSan sans LeakSanitizer (restriction de l'environnement). La [CI 52035499732](https://github.com/GhostPunishR/RavenHybride/actions/runs/52035499732) confirme les deux tests CTest sur Linux, Windows et macOS ARM64, ainsi que la compilation de la bibliothèque CGB sur Android ARM64. Le runtime commun n'est pas créé par anticipation ; le bus et l'horloge de cette tranche restent dans le cœur CGB.
 
-- [ ] Établir uniquement le runtime nécessaire à une petite machine de test CGB : état du SM83, bus mémoire et horloge en cycles.
-- [ ] Implémenter les instructions SM83 et CB nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore, puis reprendre celles qui conviennent au nouveau modèle.
-- [ ] Mettre en place les accès mémoire, les interruptions et les premiers points de contrôle de timing nécessaires au programme.
-- [ ] Ajouter un point de contrôle déterministe et un premier test de réexécution.
-- [ ] Introduire une interface C minimale si elle est réellement utilisée par le test d'intégration.
+- [x] Établir uniquement le runtime nécessaire à une petite machine de test CGB : état du SM83, bus mémoire et horloge en cycles.
+- [x] Implémenter les instructions SM83 et CB nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore, puis reprendre celles qui conviennent au nouveau modèle.
+- [x] Mettre en place les accès mémoire, les interruptions et les premiers points de contrôle de timing nécessaires au programme.
+- [x] Ajouter un point de contrôle déterministe et un premier test de réexécution.
+- [x] Examiner le besoin d'une interface C minimale : le test d'intégration appelle directement le cœur C++, aucune nouvelle ABI C n'est nécessaire.
 
 Sortie : un programme synthétique CGB écrit pour RavenHybride s'exécute avec les registres, la mémoire et le nombre de cycles attendus. Aucun moteur générique spéculatif.
 
 ## Phase 2 - Cœur CGB de référence
+
+Étape active. Commencer par compléter le CPU SM83 par groupes d'instructions et tests de cycles, avant les périphériques.
 
 - [ ] Compléter le CPU SM83, les deux familles de décodage, les interruptions et les particularités de HALT, STOP et du changement de vitesse.
 - [ ] Implémenter la mémoire CGB, les banques de VRAM et WRAM, les timers, les palettes, les DMA et les entrées, selon les preuves matérielles.
@@ -122,4 +124,4 @@ Sortie : version publiable avec les fonctionnalités réellement testées. Ne pa
 - Avant chaque implémentation matérielle, examiner les composants correspondants de RavenCore lorsque cela peut éviter du travail inutile. Reprendre uniquement le nécessaire, adapter et valider à nouveau. Le nouveau runtime, le JIT et les interfaces hybrides restent conçus pour RavenHybride.
 - Une phase peut être divisée en plusieurs commits vérifiables. Pas de génération massive, ni de remplacement du modèle de référence par un backend non validé.
 - Aucun gain de FPS, de compatibilité ou de prise en charge C++26 n'est promis sans tests.
-- La phase 1 est l'étape active après la preuve multiplateforme initiale de la phase 0. Chaque case reste non cochée tant que sa preuve n'est pas disponible.
+- La phase 2 est l'étape active après validation des phases 0 et 1. Chaque case reste non cochée tant que sa preuve n'est pas disponible.
