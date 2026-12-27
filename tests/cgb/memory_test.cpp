@@ -18,7 +18,7 @@ void check(bool condition, std::string_view message) {
 void banked_wram() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     check(bus.peek(0xff70) == 0xf9, "SVBK initial synthétique");
     bus.write_mcycle(0xc000, 0x11);
     bus.write_mcycle(0xcfff, 0x22);
@@ -47,7 +47,7 @@ void banked_wram() {
 void banked_vram() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     check(bus.peek(0xff4f) == 0xfe, "VBK initial");
     bus.write_mcycle(0x8000, 0x11);
     bus.write_mcycle(0x9fff, 0x22);

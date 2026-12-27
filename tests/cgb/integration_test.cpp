@@ -57,7 +57,7 @@ Rom interrupt_program(bool doubled) {
 void cpu_ppu_irq_dma(bool doubled) {
     const auto rom = interrupt_program(doubled);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     std::uint64_t lcd_start = 0;
     std::uint16_t hblank_pc = 0;
@@ -99,7 +99,7 @@ void cpu_ppu_irq_dma(bool doubled) {
 void lcd_restart() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff41, 0x28); // Mode 2 + mode 0.
     bus.write_mcycle(0xff40, 0x90);
     check((irq.flags() & 2) != 0, "Front STAT mode 2 initial");

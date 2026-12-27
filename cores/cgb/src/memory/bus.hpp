@@ -1,6 +1,7 @@
 #pragma once
 
 #include "apu/apu.hpp"
+#include "cartridge/cartridge.hpp"
 #include "dma/oam_dma.hpp"
 #include "dma/vram_dma.hpp"
 #include "input/joypad.hpp"
@@ -21,9 +22,10 @@ namespace ravenhybride::cgb {
 // dots à vitesse normale ou deux à double vitesse. Les régions non implémentées sont refusées.
 class Bus {
 public:
-    static constexpr std::size_t rom_size = 0x8000;
+    static constexpr std::size_t rom_size = Cartridge::rom_size;
 
-    Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts);
+    Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts,
+        Cartridge::ImageKind kind = Cartridge::ImageKind::validated);
 
     [[nodiscard]] std::uint8_t read_mcycle(std::uint16_t address);
     void write_mcycle(std::uint16_t address, std::uint8_t value);
@@ -69,7 +71,7 @@ private:
     void wait_for_dma();
     [[nodiscard]] std::size_t wram_offset(std::uint16_t address) const noexcept;
 
-    std::array<std::uint8_t, rom_size> rom_{};
+    Cartridge cartridge_;
     std::array<std::uint8_t, 0x8000> wram_{};
     ScanlineRenderer::Vram vram_{};
     ScanlineRenderer::Oam oam_{};

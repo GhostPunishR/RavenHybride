@@ -29,7 +29,7 @@ unsigned flags(const InterruptController& irq) { return irq.flags() & 3u; }
 void frame_timing(bool doubled) {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) {
         bus.write_mcycle(0xff4d, 1);
         check(bus.begin_stop(), "Préparation double vitesse");
@@ -68,7 +68,7 @@ void frame_timing(bool doubled) {
 void stat_edges() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff41, 0x6f);
     check(bus.peek(0xff41) == 0xec && flags(irq) == 0, "STAT bits écrits et LY=LYC");
     bus.write_mcycle(0xff40, 0x80);
@@ -93,7 +93,7 @@ void stat_edges() {
 void video_access() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0x8000, 0x42);
     bus.write_mcycle(0xfe00, 0x23);
     bus.write_mcycle(0xff68, 0x80);
@@ -124,7 +124,7 @@ void hdma_vblank_double_speed() {
     Rom rom{};
     rom[0] = 0x34;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff4d, 1);
     check(bus.begin_stop(), "Préparation double vitesse VDMA");
     for (unsigned i = 0; i < 2050; ++i) bus.advance_speed_switch();
@@ -147,7 +147,7 @@ void hdma_lcd_off() {
     rom[0] = 0x56;
     rom[16] = 0x78;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff55, 0x81);
     check(bus.dma_blocked(), "HDMA LCD éteint premier bloc immédiat");
     tick(bus, 32);

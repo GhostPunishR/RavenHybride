@@ -144,7 +144,7 @@ void power_boundaries() {
 void bus_timing() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq1, irq2;
-    Bus normal(rom, irq1), doubled(rom, irq2);
+    Bus normal(rom, irq1, Cartridge::ImageKind::synthetic), doubled(rom, irq2, Cartridge::ImageKind::synthetic);
     doubled.write_mcycle(0xff4d, 1);
     check(doubled.begin_stop(), "Préparation KEY1");
     while (doubled.speed_switching()) doubled.advance_speed_switch();

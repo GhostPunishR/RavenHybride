@@ -136,7 +136,7 @@ void mute_and_length() {
 void bus_levels(bool doubled) {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) {
         bus.write_mcycle(0xff4d, 1);
         check(bus.begin_stop(), "Préparation double vitesse");

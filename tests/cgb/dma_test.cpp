@@ -51,7 +51,7 @@ void oam_copy() {
     rom[0x100] = 0x7a;
     for (const bool doubled : {false, true}) {
         InterruptController irq;
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         if (doubled) enter_double_speed(bus);
         fill_wram(bus, 0xc000, 160, 1);
         bus.write_mcycle(0xfe00, 0xaa);
@@ -82,7 +82,7 @@ void oam_restart_and_sources() {
     Rom rom{};
     for (unsigned i = 0; i < 160; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(0x50 + i);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     fill_wram(bus, 0xc000, 160, 1);
     bus.write_mcycle(0xff46, 0xc0);
     tick(bus, 3);
@@ -108,7 +108,7 @@ void gdma_cpu_stall() {
     rom[0x100] = 0x04; // INC B : ne doit pas s'exécuter durant le DMA.
     InterruptController irq;
     for (const bool doubled : {false, true}) {
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, irq);
         if (doubled) enter_double_speed(bus);
         fill_wram(bus, 0xc000, 32, 0x21);
@@ -140,7 +140,7 @@ void gdma_cpu_stall() {
 void hdma_blocks() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff70, 2);
     fill_wram(bus, 0xd000, 48, 0x10);
     bus.write_mcycle(0xff70, 3);
@@ -178,7 +178,7 @@ void hdma_halt() {
     rom[0x100] = 0x76;
     rom[0x101] = 0x04;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     fill_wram(bus, 0xc000, 16, 1);
     set_vdma(bus, 0xc000, 0x8000);
@@ -200,7 +200,7 @@ void hdma_internal_cpu_cycles() {
     rom[0x101] = 1;
     rom[0] = 0x42;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     bus.write_mcycle(0xff40, 0x80);
     bus.write_mcycle(0xff55, 0x80);
@@ -213,7 +213,7 @@ void hdma_internal_cpu_cycles() {
 void vdma_limits() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     fill_wram(bus, 0xc000, 32, 0x10);
     set_vdma(bus, 0xc000, 0x9fff);
     bus.write_mcycle(0xff55, 1);

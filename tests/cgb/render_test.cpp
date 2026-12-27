@@ -47,7 +47,7 @@ std::uint16_t pixel(const Bus& bus, unsigned x, unsigned y) {
 void tile_attributes() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     color(bus, 0, 0, 0x001f);
     color(bus, 0, 1, 0x03e0);
     color(bus, 0, 2, 0x7c00);
@@ -78,7 +78,7 @@ void tile_attributes() {
 void signed_tiles_and_scroll() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     color(bus, 0, 0, 0x1111);
     color(bus, 0, 1, 0x2222);
     color(bus, 0, 2, 0x3333);
@@ -104,7 +104,7 @@ void signed_tiles_and_scroll() {
 void window_counter() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     color(bus, 0, 0, 0x1111);
     color(bus, 0, 1, 0x2222);
     color(bus, 0, 2, 0x3333);
@@ -141,7 +141,7 @@ void window_counter() {
 void window_clip_and_reset() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     color(bus, 0, 0, 0x1111);
     color(bus, 0, 1, 0x2222);
     color(bus, 0, 2, 0x3333);
@@ -162,7 +162,7 @@ void window_clip_and_reset() {
 void complete_frame(bool doubled) {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) {
         bus.write_mcycle(0xff4d, 1);
         check(bus.begin_stop(), "Changement de vitesse");
@@ -188,7 +188,7 @@ void hdma_order() {
     Rom rom{};
     rom[0] = 0xff;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     color(bus, 0, 0, 0x1111);
     color(bus, 0, 1, 0x2222);
     bus.write_mcycle(0xff40, 0x90);

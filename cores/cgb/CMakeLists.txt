@@ -1,4 +1,5 @@
 add_library(raven_cgb STATIC
+    src/cartridge/cartridge.cpp
     src/cpu/cpu.cpp
     src/memory/bus.cpp
     src/ppu/scanline_renderer.cpp

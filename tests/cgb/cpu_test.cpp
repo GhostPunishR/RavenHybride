@@ -29,7 +29,7 @@ Rom rom_with(std::span<const std::uint8_t> program) {
 
 CpuState run_program(const Rom& rom) {
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     constexpr std::array expected_cycles{3, 2, 2, 1, 2, 2, 2, 3, 2, 2, 4, 4, 3, 1};
     for (std::size_t i = 0; i < expected_cycles.size(); ++i) {
@@ -69,7 +69,7 @@ void interrupt_sequence() {
     auto rom = rom_with(program);
     rom[0x0040] = 0xd9;
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     bus.write_mcycle(0xffff, 0x1f);
     bus.write_mcycle(0xff0f, 0x05);
@@ -89,7 +89,7 @@ void interrupt_cancel() {
     InterruptController interrupts;
     interrupts.set_enable(1);
     interrupts.request(1);
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     check(cpu.step() == 1, "EI");
     check(cpu.step() == 1 && !cpu.state().ime, "DI annule EI");
@@ -103,7 +103,7 @@ void arithmetic_edges() {
     };
     const auto rom = rom_with(program);
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     check(cpu.step() == 2, "LD A");
     check(cpu.step() == 2 && cpu.state().a == 0 && cpu.state().f == 0x80, "RLC zéro");
@@ -115,7 +115,7 @@ void backward_branch() {
     constexpr std::array<std::uint8_t, 2> program{0x20, 0xfe};
     const auto rom = rom_with(program);
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     check(cpu.step() == 3 && cpu.state().pc == 0x100, "JR négatif");
 }
@@ -163,7 +163,7 @@ void cb_matrix() {
             };
             const auto rom = rom_with(program);
             InterruptController interrupts;
-            Bus bus(rom, interrupts);
+            Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
             Cpu cpu(bus, interrupts);
             for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
             const auto initial_flags = cpu.state().f;
@@ -210,7 +210,7 @@ void alu_matrix() {
             };
             const auto rom = rom_with(program);
             InterruptController interrupts;
-            Bus bus(rom, interrupts);
+            Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
             Cpu cpu(bus, interrupts);
             for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
             check(cpu.step() == (index == 6 || index == 8 ? 2u : 1u), "ALU cycles");
@@ -243,7 +243,7 @@ void alu_edges() {
         };
         const auto rom = rom_with(program);
         InterruptController interrupts;
-        Bus bus(rom, interrupts);
+        Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, interrupts);
         static_cast<void>(cpu.step());
         static_cast<void>(cpu.step());
@@ -264,7 +264,7 @@ void load_matrix() {
             };
             const auto rom = rom_with(program);
             InterruptController interrupts;
-            Bus bus(rom, interrupts);
+            Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
             Cpu cpu(bus, interrupts);
             for (int i = 0; i < 8; ++i) static_cast<void>(cpu.step());
             check(cpu.step() == (source == 6 || dest == 6 ? 2u : 1u), "LD cycles");
@@ -287,7 +287,7 @@ void inc_dec_matrix() {
             };
             const auto rom = rom_with(program);
             InterruptController interrupts;
-            Bus bus(rom, interrupts);
+            Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
             Cpu cpu(bus, interrupts);
             for (int i = 0; i < 3; ++i) static_cast<void>(cpu.step());
             check(cpu.step() == (index == 6 ? 3u : 1u), "INC/DEC cycles");
@@ -303,7 +303,7 @@ void accumulator_flags() {
     };
     const auto rom = rom_with(program);
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     constexpr std::array<std::uint8_t, 9> values{0, 0, 0, 1, 0x80, 0xc0, 0x3f, 0x3f, 0x3f};
     constexpr std::array<std::uint8_t, 9> flags{0x80, 0, 0x10, 0, 0x10, 0, 0x60, 0x10, 0};
@@ -333,7 +333,7 @@ void word_arithmetic() {
         };
         const auto rom = rom_with(program);
         InterruptController interrupts;
-        Bus bus(rom, interrupts);
+        Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, interrupts);
         static_cast<void>(cpu.step());
         check(cpu.step() == 3 && pair_value(cpu.state(), index) == 0xffff, "LD r16");
@@ -361,7 +361,7 @@ void signed_sp() {
             };
             const auto rom = rom_with(program);
             InterruptController interrupts;
-            Bus bus(rom, interrupts);
+            Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
             Cpu cpu(bus, interrupts);
             static_cast<void>(cpu.step());
             static_cast<void>(cpu.step());
@@ -382,7 +382,7 @@ void indirect_loads() {
     };
     const auto rom = rom_with(program);
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
     for (int i = 0; i < 4; ++i) check(cpu.step() == 2, "LD indirect écriture cycles");
@@ -415,7 +415,7 @@ void stack_pairs() {
         };
         const auto rom = rom_with(program);
         InterruptController interrupts;
-        Bus bus(rom, interrupts);
+        Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, interrupts);
         for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
         check(cpu.step() == 4 && cpu.state().sp == 0xfffc, "PUSH cycles et SP");
@@ -445,7 +445,7 @@ void conditional_flow() {
                 };
                 const auto rom = rom_with(program);
                 InterruptController interrupts;
-                Bus bus(rom, interrupts);
+                Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
                 Cpu cpu(bus, interrupts);
                 bus.write_mcycle(0xfffc, 0x34);
                 bus.write_mcycle(0xfffd, 0x12);
@@ -477,7 +477,7 @@ void unconditional_flow() {
     rom[0x132] = 1;
     rom[0x133] = 0xe9;
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     static_cast<void>(cpu.step());
     check(cpu.step() == 6 && cpu.state().pc == 0x120 && cpu.state().sp == 0xfffc, "CALL");
@@ -491,7 +491,7 @@ void unconditional_flow() {
         const std::array<std::uint8_t, 4> rst{0x31, 0xfe, 0xff, static_cast<std::uint8_t>(0xc7 + i * 8)};
         const auto rst_rom = rom_with(rst);
         InterruptController irq;
-        Bus memory(rst_rom, irq);
+        Bus memory(rst_rom, irq, Cartridge::ImageKind::synthetic);
         Cpu core(memory, irq);
         static_cast<void>(core.step());
         check(core.step() == 4 && core.state().pc == i * 8 && core.state().sp == 0xfffc, "RST");
@@ -513,7 +513,7 @@ void decimal_adjust() {
                     };
                     const auto rom = rom_with(program);
                     InterruptController irq;
-                    Bus bus(rom, irq);
+                    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
                     Cpu cpu(bus, irq);
                     for (int i = 0; i < 3; ++i) static_cast<void>(cpu.step());
                     const int raw = lhs + (subtract ? -rhs - carry : rhs + carry);
@@ -540,7 +540,7 @@ void opcode_coverage() {
         };
         const auto rom = rom_with(program);
         InterruptController irq;
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, irq);
         for (int i = 0; i < 5; ++i) static_cast<void>(cpu.step());
         bool refused = false;
@@ -564,7 +564,7 @@ void halt_wake() {
         auto rom = rom_with(program);
         rom[0x40] = 0xd9;
         InterruptController irq;
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, irq);
         irq.set_enable(1);
         for (int i = 0; i < 3; ++i) static_cast<void>(cpu.step());
@@ -592,7 +592,7 @@ void halt_bug_cases() {
     InterruptController irq;
     irq.set_enable(1);
     irq.request(1);
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     check(cpu.step() == 1 && cpu.state().halt_bug && !cpu.state().halted && cpu.state().pc == 0x101,
           "HALT bug armé");
@@ -600,7 +600,7 @@ void halt_bug_cases() {
           "HALT bug seul fetch opcode sans incrément");
     constexpr std::array<std::uint8_t, 6> rst{0x31, 0xfe, 0xff, 0x76, 0xc7, 0x00};
     const auto rst_rom = rom_with(rst);
-    Bus rst_bus(rst_rom, irq);
+    Bus rst_bus(rst_rom, irq, Cartridge::ImageKind::synthetic);
     Cpu rst_cpu(rst_bus, irq);
     static_cast<void>(rst_cpu.step());
     static_cast<void>(rst_cpu.step());
@@ -610,7 +610,7 @@ void halt_bug_cases() {
     constexpr std::array<std::uint8_t, 6> ei_program{0x31, 0xfe, 0xff, 0xfb, 0x76, 0x00};
     auto ei_rom = rom_with(ei_program);
     ei_rom[0x40] = 0xd9;
-    Bus ei_bus(ei_rom, irq);
+    Bus ei_bus(ei_rom, irq, Cartridge::ImageKind::synthetic);
     Cpu ei_cpu(ei_bus, irq);
     static_cast<void>(ei_cpu.step());
     static_cast<void>(ei_cpu.step());
@@ -625,7 +625,7 @@ void joypad_matrix() {
     constexpr std::array<std::uint8_t, 0> program{};
     const auto rom = rom_with(program);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     check(bus.peek(0xff00) == 0xff, "JOYP aucune rangée");
     bus.set_buttons(0x21); // droite et B.
     check(bus.peek(0xff00) == 0xff && irq.flags() == 0xe0, "JOYP rangées non sélectionnées");
@@ -648,7 +648,7 @@ void stop_wake() {
     constexpr std::array<std::uint8_t, 3> program{0x10, 0x00, 0x04};
     const auto rom = rom_with(program);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     bus.write_mcycle(0xff00, 0x20);
     bus.set_buttons(1);
@@ -671,7 +671,7 @@ void stop_unsupported() {
     const auto rom = rom_with(program);
     for (const bool pending_irq : {false, true}) {
         InterruptController irq;
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         Cpu cpu(bus, irq);
         if (pending_irq) {
             irq.set_enable(1);
@@ -695,7 +695,7 @@ void speed_switch() {
     constexpr std::array<std::uint8_t, 6> program{0x10, 0x00, 0x00, 0x10, 0x00, 0x00};
     const auto rom = rom_with(program);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     check(bus.peek(0xff4d) == 0x7e && !bus.double_speed(), "KEY1 initial");
     bus.write_mcycle(0xff4d, 0x80);
@@ -727,7 +727,7 @@ void unsupported_access() {
     constexpr std::array<std::uint8_t, 1> program{0xd3};
     const auto rom = rom_with(program);
     InterruptController interrupts;
-    Bus bus(rom, interrupts);
+    Bus bus(rom, interrupts, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, interrupts);
     bool rejected = false;
     try {
@@ -738,7 +738,7 @@ void unsupported_access() {
     check(rejected, "Opcode non implémenté refusé");
     rejected = false;
     try {
-        static_cast<void>(bus.peek(0xa000));
+        static_cast<void>(bus.peek(0xff01));
     } catch (const std::runtime_error&) {
         rejected = true;
     }

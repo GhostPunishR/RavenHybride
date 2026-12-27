@@ -18,7 +18,7 @@ void check(bool condition, std::string_view message) {
 void palette_registers() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     for (const auto base : {0xff68, 0xff6a}) {
         const auto index = static_cast<std::uint16_t>(base);
         const auto data = static_cast<std::uint16_t>(base + 1);

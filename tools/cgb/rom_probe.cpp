@@ -19,7 +19,7 @@ bool read_rom(const char* path, Rom& rom) {
     std::ifstream input(path, std::ios::binary);
     if (!input.read(reinterpret_cast<char*>(rom.data()), static_cast<std::streamsize>(rom.size())) ||
         input.peek() != std::char_traits<char>::eof() || input.bad()) return false;
-    return rom[0x147] == 0 && rom[0x148] == 0;
+    return true;
 }
 
 std::uint64_t framebuffer_hash(const Bus& bus) {
@@ -44,25 +44,7 @@ void report(const Cpu& cpu, const Bus& bus, std::uint64_t steps, std::string_vie
               << " if=0x" << unsigned(bus.peek(0xff0f)) << " ie=0x" << unsigned(bus.peek(0xffff))
               << "\nframebuffer_fnv1a64=0x" << framebuffer_hash(bus) << '\n';
 }
-} // namespace
-
-int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "Usage: cgb_rom_probe <ROM sans MBC de 32 Kio> <1..100000000 steps>\n";
-        return EXIT_FAILURE;
-    }
-    std::uint64_t budget{};
-    const std::string_view arg(argv[2]);
-    const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), budget);
-    if (parsed.ec != std::errc{} || parsed.ptr != arg.data() + arg.size() || budget == 0 || budget > 100000000) {
-        std::cerr << "Budget invalide\n";
-        return EXIT_FAILURE;
-    }
-    Rom rom{};
-    if (!read_rom(argv[1], rom)) {
-        std::cerr << "ROM illisible ou non prise en charge (32 Kio, types 00/00 uniquement)\n";
-        return EXIT_FAILURE;
-    }
+int run_probe(const Rom& rom, std::uint64_t budget) {
     InterruptController irq;
     Bus bus(rom, irq);
     Cpu cpu(bus, irq);
@@ -84,4 +66,30 @@ int main(int argc, char** argv) {
     }
     report(cpu, bus, steps, "budget_reached");
     return EXIT_SUCCESS;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only de 32 Kio> <1..100000000 steps>\n";
+        return EXIT_FAILURE;
+    }
+    std::uint64_t budget{};
+    const std::string_view arg(argv[2]);
+    const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), budget);
+    if (parsed.ec != std::errc{} || parsed.ptr != arg.data() + arg.size() || budget == 0 || budget > 100000000) {
+        std::cerr << "Budget invalide\n";
+        return EXIT_FAILURE;
+    }
+    Rom rom{};
+    if (!read_rom(argv[1], rom)) {
+        std::cerr << "ROM illisible ou taille différente de 32 Kio\n";
+        return EXIT_FAILURE;
+    }
+    try {
+        return run_probe(rom, budget);
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return EXIT_FAILURE;
+    }
 }

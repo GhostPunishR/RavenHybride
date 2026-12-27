@@ -192,7 +192,7 @@ Le test cgb_integration exécute un programme original SM83 qui arme un HDMA au 
 
 ### Sonde ROM locale
 
-L'outil `tools/cgb/rom_probe.cpp` charge uniquement des images de cartouche sans MBC de 32768 octets (type et taille déclarés 00/00). Aucun fichier ROM n'est livré. La sonde réutilise le CPU et le bus de référence sans modifier les timings et exécute au maximum le nombre demandé d'appels à step (1 à 100000000). Le départ est synthétique : PC=0100, autres registres CPU à zéro, pas de BIOS ni d'état post-boot validé. Pas de serial, MBC, SRAM, APU complète ni mode DMG complet à cette étape.
+À cette tranche, l'outil `tools/cgb/rom_probe.cpp` charge uniquement des images de cartouche sans MBC de 32768 octets (type et taille déclarés 00/00). La validation a depuis été renforcée dans la section Cartouche ROM-only ci-dessous. Aucun fichier ROM n'est livré. La sonde réutilise le CPU et le bus de référence sans modifier les timings et exécute au maximum le nombre demandé d'appels à step (1 à 100000000). Le départ est synthétique : PC=0100, autres registres CPU à zéro, pas de BIOS ni d'état post-boot validé. Pas de serial, MBC, SRAM, APU complète ni mode DMG complet à cette étape.
 
 ```sh
 cmake -S . -B build -DBUILD_TESTING=ON -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=OFF
@@ -324,3 +324,26 @@ Décision : [RavenCore 473eeb0](https://github.com/GhostPunishR/RavenCore/blob/4
 Preuves : cgb_sampler vérifie la première frontière fractionnaire et le reste du dot, les 48000 échantillons en une seconde complète, les amplitudes maximales signées, les lectures partielles, la saturation et l'ordre de la FIFO, l'intégration du signal filtré comparée à une moyenne pondérée des observations par dot, les transitions NR52, le silence et KEY1, ainsi que l'égalité du flux stéréo non nul aux deux vitesses CPU à temps égal. Les 18 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0) ; la sonde ROM conserve sa sortie synthétique. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : socle cartouche ROM-only et validation de l'en-tête, avant les contrôleurs MBC. Le modèle audio de référence pourra ensuite être confronté à des tests matériels ciblés.
+
+## Cartouche ROM-only (phase 2)
+
+La [CI 52135728088](https://github.com/GhostPunishR/RavenHybride/actions/runs/52135728088) de la tranche échantillonnage a réussi sur Linux, Windows et macOS, ainsi qu'en compilation Android.
+
+`cartridge/cartridge.hpp` et `cartridge/cartridge.cpp` sont responsables des données de cartouche et de leur mappage. Le bus ne possède plus directement le tableau ROM. La cartouche conserve une copie indépendante de 32768 octets ; les adresses 0000-3FFF et 4000-7FFF correspondent aux deux banques fixes de 16 Kio. Les écritures dans la ROM sont ignorées et la région A000-BFFF sans RAM externe retourne FF, les écritures y étant également ignorées. FF est la valeur de référence choisie pour la RAM absente, sans prétendre modéliser les effets électriques du bus flottant. L'arbitrage DMA et les M-cycles restent dans le bus ; les sources DMA en RAM externe restent hors périmètre.
+
+La construction de Cartridge et de Bus valide les images par défaut. La taille exacte de 32 Kio est contrôlée avant tout accès à l'en-tête. Les critères de cette tranche sont :
+
+- 0147 = 00 (ROM-only, sans MBC) ;
+- 0148 = 00 (32 Kio), 0149 = 00 (sans RAM) ;
+- 0143 = 80 ou C0 (indicateurs CGB usuels ; les autres valeurs ne sont pas prises en charge) ;
+- 014D = checksum d'en-tête, calculé par soustraction modulo 256 des octets 0134 à 014C et de 1 par octet.
+
+Toute image ne respectant pas ces contrats est refusée avant copie ou exécution. Le logo constructeur, le checksum global et les séquences de boot ne sont pas vérifiés ; cette validation de format n'est pas une authentification de la ROM. Le mode explicite Cartridge::ImageKind::synthetic permet uniquement de conserver les programmes de tests internes sans en-tête ; même dans ce mode la taille reste contrôlée. Les fixtures existantes ne changent pas d'octets. L'ancien test de région non implémentée du CPU cible désormais FF01 (série), car A000 est réellement mappé.
+
+La sonde ROM utilise exactement la même validation (pas de règles d'en-tête dupliquées), rejette les fichiers de taille différente et affiche l'erreur de construction sans exécuter de programme. Les anciennes ROM synthétiques sans en-tête ne sont plus acceptées par la sonde ; pour l'exécuter, créer une image originale avec les champs ci-dessus et un checksum valide. Pour cette tranche, le tableau de taille fixe et la span contrôlée suffisent en C++26 : aucune frontière FFI ou dépendance Rust n'est ajoutée par anticipation. La persistance et le chargement généralisé pourront justifier une frontière Rust.
+
+Sources : [Pan Docs, The Cartridge Header](https://gbdev.io/pandocs/The_Cartridge_Header.html) et [Memory Map](https://gbdev.io/pandocs/Memory_Map.html). [RavenCore 473eeb0](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cartridge/cartridge_header.hpp) a été consulté pour les règles des champs et la séparation cartouche/bus. RavenHybride implémente uniquement ROM-only sans importer la hiérarchie virtuelle, les autres MBC, les formats persistants ni le catalogue de tailles de RavenCore.
+
+Preuves : cgb_cartridge couvre les deux indicateurs CGB, les tailles invalides/tronquées, les champs non supportés avec checksum correct, le checksum invalide, le refus par défaut du bus, le mode synthétique explicite, l'indépendance de la copie ROM, les extrémités des deux banques, les écritures ignorées, la RAM absente, les cycles aux deux vitesses et un programme CPU original avec saut dans la seconde banque ROM. Les 19 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Sonde vérifiée en configurations stricte et instrumentée sur boucle JP originale à en-tête valide (10 appels, 160 dots), checksum incorrect, ROM trop courte et trop longue. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM commerciale ni suite externe intégrée ou exécutée.
+
+Prochaine tranche : contrôleur MBC1, validation des tailles et commutation des banques ROM/RAM ; la sauvegarde batterie suivra lorsque la RAM de cartouche sera disponible.

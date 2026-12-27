@@ -233,7 +233,7 @@ void prepare_length(Bus& bus, bool second = false) {
 void bus_clock(bool doubled, bool second) {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) {
         bus.write_mcycle(0xff4d, 1);
         check(bus.begin_stop(), "Préparation double vitesse");
@@ -258,7 +258,7 @@ void bus_clock(bool doubled, bool second) {
 void bus_pcm_speed(bool second) {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController normal_irq, double_irq;
-    Bus normal(rom, normal_irq), doubled(rom, double_irq);
+    Bus normal(rom, normal_irq, Cartridge::ImageKind::synthetic), doubled(rom, double_irq, Cartridge::ImageKind::synthetic);
     doubled.write_mcycle(0xff4d, 1);
     check(doubled.begin_stop(), "Préparation PCM double vitesse");
     while (doubled.speed_switching()) doubled.advance_speed_switch();
@@ -285,7 +285,7 @@ void bus_pcm_speed(bool second) {
 void power_on_high_divider() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     for (unsigned i = 0; i < 1024; ++i) bus.idle_mcycle();
     prepare_length(bus);
     bus.write_mcycle(0xff04, 0);

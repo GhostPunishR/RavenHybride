@@ -125,7 +125,7 @@ void partition() {
 void bus_timing() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController normal_irq, double_irq;
-    Bus normal(rom, normal_irq), doubled(rom, double_irq);
+    Bus normal(rom, normal_irq, Cartridge::ImageKind::synthetic), doubled(rom, double_irq, Cartridge::ImageKind::synthetic);
     doubled.write_mcycle(0xff4d, 1);
     check(doubled.begin_stop(), "Préparation vitesse double");
     while (doubled.speed_switching()) doubled.advance_speed_switch();

@@ -23,7 +23,7 @@ void tick(Bus& bus, unsigned count) {
 void divider_and_frequencies() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     check(bus.peek(0xff04) == 0 && bus.peek(0xff07) == 0xf8, "DIV/TAC init");
     tick(bus, 63);
     check(bus.peek(0xff04) == 0, "DIV avant 64 M-cycles");
@@ -33,7 +33,7 @@ void divider_and_frequencies() {
     check(bus.peek(0xff04) == 0, "DIV débordement 16 bits");
     constexpr std::array<unsigned, 4> periods{256, 4, 16, 64};
     for (unsigned mode = 0; mode < periods.size(); ++mode) {
-        Bus clock(rom, irq);
+        Bus clock(rom, irq, Cartridge::ImageKind::synthetic);
         clock.write_mcycle(0xff07, static_cast<std::uint8_t>(0xfc | mode));
         clock.write_mcycle(0xff04, 0xab);
         clock.write_mcycle(0xff05, 0);
@@ -49,7 +49,7 @@ void divider_and_frequencies() {
 void cgb_edges() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff07, 5); // DIV=4, bit 3 bas.
     bus.idle_mcycle(); // DIV=8.
     bus.write_mcycle(0xff04, 0xff); // DIV=12 avant reset.
@@ -78,7 +78,7 @@ void prepare_overflow(Bus& bus) {
 void overflow_reload() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     prepare_overflow(bus);
     tick(bus, 2);
     check(bus.peek(0xff05) == 0xff, "TIMA avant débordement");
@@ -94,7 +94,7 @@ void overflow_writes() {
     const Rom rom{};
     for (unsigned kind = 0; kind < 4; ++kind) {
         InterruptController irq;
-        Bus bus(rom, irq);
+        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
         prepare_overflow(bus);
         if (kind == 0) {
             tick(bus, 2);
@@ -124,7 +124,7 @@ void halt_timer_interrupt() {
     for (unsigned i = 0; i < program.size(); ++i) rom[0x100 + i] = program[i];
     rom[0x50] = 0xd9;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     irq.set_enable(4);
     for (int i = 0; i < 4; ++i) static_cast<void>(cpu.step());
@@ -143,7 +143,7 @@ void stop_and_speed_timer() {
     rom[0x100] = 0x10;
     rom[0x102] = 0x10;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     Cpu cpu(bus, irq);
     bus.write_mcycle(0xff00, 0x20);
     tick(bus, 64);

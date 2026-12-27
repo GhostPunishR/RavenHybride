@@ -36,7 +36,7 @@ void check_length(std::uint8_t scx, std::uint8_t wx, std::uint8_t wy, std::uint8
                   std::initializer_list<std::uint8_t> xs, unsigned expected, bool doubled) {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) double_speed(bus);
     bus.write_mcycle(0xff43, scx);
     bus.write_mcycle(0xff4a, wy);
@@ -84,7 +84,7 @@ void odd_hblank_dma(bool doubled) {
     Rom rom{};
     rom.fill(0x5a);
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) double_speed(bus);
     bus.write_mcycle(0xff43, 1);
     bus.write_mcycle(0xff41, 8);
@@ -105,7 +105,7 @@ void odd_hblank_dma(bool doubled) {
 void progressive_oam() {
     const Rom rom{}; // DMA efface OAM.
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0x8010, 0xff);
     bus.write_mcycle(0x8012, 0xff);
     bus.write_mcycle(0xff6a, 0x82);
@@ -130,7 +130,7 @@ void progressive_oam() {
 void latch_scroll_next_line() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     double_speed(bus);
     bus.write_mcycle(0xff43, 7);
     bus.write_mcycle(0xff40, 0x90);

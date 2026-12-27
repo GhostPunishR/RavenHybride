@@ -1,17 +1,11 @@
 #include "memory/bus.hpp"
 
-#include <algorithm>
 #include <stdexcept>
 
 namespace ravenhybride::cgb {
 
-Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts)
-    : interrupts_(interrupts), joypad_(interrupts), timer_(interrupts), lcd_(interrupts) {
-    if (rom.size() != rom_.size()) {
-        throw std::invalid_argument("La tranche CGB exige une ROM de test de 32 Kio");
-    }
-    std::copy(rom.begin(), rom.end(), rom_.begin());
-}
+Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Cartridge::ImageKind kind)
+    : cartridge_(rom, kind), interrupts_(interrupts), joypad_(interrupts), timer_(interrupts), lcd_(interrupts) {}
 
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
     const auto offset = static_cast<unsigned>(address & 0x1fff);
@@ -21,7 +15,7 @@ std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
 }
 
 std::uint8_t Bus::peek(std::uint16_t address) const {
-    if (address < 0x8000) return rom_[address];
+    if (Cartridge::handles(address)) return cartridge_.read(address);
     if (address < 0xa000) return vram_[vbk_][address - 0x8000];
     if (address >= 0xc000 && address < 0xfe00) return wram_[wram_offset(address)];
     if (address >= 0xfe00 && address < 0xfea0) return oam_[address - 0xfe00];
@@ -114,7 +108,9 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     if (blocked || oam_dma_.blocks(address)) return;
     const bool video_blocked = lcd_.blocks(address);
     if (video_blocked && address != 0xff69 && address != 0xff6b) return;
-    if (address >= 0x8000 && address < 0xa000) {
+    if (Cartridge::handles(address)) {
+        cartridge_.write(address, value);
+    } else if (address >= 0x8000 && address < 0xa000) {
         vram_[vbk_][address - 0x8000] = value;
     } else if (address >= 0xc000 && address < 0xfe00) {
         wram_[wram_offset(address)] = value;

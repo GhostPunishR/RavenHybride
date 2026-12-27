@@ -68,7 +68,7 @@ void overlap_and_priority() {
 void live_alignment() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0xff4d, 1);
     check(bus.begin_stop(), "Changement de vitesse");
     for (unsigned i = 0; i < 2050; ++i) bus.advance_speed_switch();

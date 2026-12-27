@@ -63,7 +63,7 @@ std::uint16_t pixel(const Bus& bus, unsigned x, unsigned y) {
 void clipping_and_attributes() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     setup_colors(bus);
     solid_tile(bus, 1, 1);
     bus.write_mcycle(0xff4f, 1);
@@ -94,7 +94,7 @@ void clipping_and_attributes() {
 void tall_objects(bool doubled) {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     if (doubled) {
         bus.write_mcycle(0xff4d, 1);
         check(bus.begin_stop(), "Changement de vitesse");
@@ -120,7 +120,7 @@ void tall_objects(bool doubled) {
 void object_limit() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     setup_colors(bus);
     solid_tile(bus, 1, 1);
     for (unsigned i = 0; i < 9; ++i) sprite(bus, i, {16, 0, 1, 0});
@@ -143,7 +143,7 @@ void priorities() {
     for (unsigned bg_index : {0u, 1u}) {
         for (unsigned flags = 0; flags < 8; ++flags) {
             InterruptController irq;
-            Bus bus(rom, irq);
+            Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
             setup_colors(bus);
             solid_tile(bus, 0, bg_index);
             solid_tile(bus, 1, 1);
@@ -164,7 +164,7 @@ void priorities() {
 void transparent_and_window() {
     const Rom rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     setup_colors(bus);
     solid_tile(bus, 1, 2);
     tile_row(bus, 2, 0, 0x80, 0);
@@ -191,7 +191,7 @@ void dma_snapshot() {
     rom[1] = 8;
     rom[2] = 1;
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     setup_colors(bus);
     solid_tile(bus, 1, 1);
     solid_tile(bus, 2, 2);

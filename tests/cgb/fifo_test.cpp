@@ -67,7 +67,7 @@ void backpressure() {
 void progressive_scroll() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
-    Bus bus(rom, irq);
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     bus.write_mcycle(0x8000, 0xff); // Ligne 0 : index 1.
     bus.write_mcycle(0x8003, 0xff); // Ligne 1 : index 2.
     bus.write_mcycle(0xff68, 0x82);
