@@ -615,3 +615,28 @@ Sources : RavenCore 473eeb0, [mbc1.hpp](https://github.com/GhostPunishR/RavenCor
 Preuves : cgb_cartridge_state vérifie la taille et la géométrie, le format des registres, les refus atomiques, la RAM volatile MBC1 et MBC2, les miroirs MBC2, le RTC vivant/verrouillé MBC3 et sa reprise au passage jour 511 vers 0 avec Carry, le MBC5 banque 256 avec vibration et son mode standard à 16 banques RAM, ainsi que l'indépendance du temps et de la mémoire du bus. Les 31 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané des horloges du bus (M-cycles, dots, KEY1, transition de vitesse) et timer, puis DMA, entrées, PPU et APU avant la restauration complète de la machine.
+
+## État instantané des horloges et du timer v1 (phase 2)
+
+La [CI 52185318931](https://github.com/GhostPunishR/RavenHybride/actions/runs/52185318931) du bloc cartouche a réussi sur Linux et en compilation Android ; Windows et macOS restent à confirmer.
+
+`Bus::export_clock_state` et `import_clock_state` échangent ensemble les compteurs du bus, KEY1 et le timer à une frontière de step(), dans un bloc fixe de `Bus::clock_snapshot_size` (27 octets). Aucun tick, reset DIV, déclenchement d'IRQ ou appel de séquenceur APU n'est exécuté lors de l'import.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 du bloc horloges |
+| 1-8 | Compteur M-cycles, uint64 little-endian |
+| 9-16 | Compteur dots, uint64 little-endian |
+| 17-18 | Périodes restantes de la transition KEY1, uint16 little-endian (0 à 2050) |
+| 19 | Bit 0 : double vitesse ; bit 1 : armement KEY1 ; autres bits réservés à zéro |
+| 20-26 | Bloc timer v1 (7 octets) |
+
+Le sous-bloc `Timer::export_state` / `import_state` de 7 octets contient dans l'ordre : version 1, DIV 16 bits little-endian (y compris les bits non lus), TIMA, TMA, TAC brut (3 bits), phase de recharge (0 : normale, 1 : débordement en attente, 2 : cycle de recharge). Les états A et B sont exclusifs ; A exige TIMA=0, B exige TIMA=TMA. La phase de DIV complète est nécessaire pour reprendre les fronts du timer et ceux du séquenceur DIV-APU.
+
+Les tailles, versions, bits réservés, dots impairs, compteurs de transition au-delà de 2050 et armement simultané à une transition active sont refusés avant mutation. Le timer est validé avant les autres affectations ; aucun refus ne peut survenir après sa restauration. La durée de transition partage la même constante que le chemin normal STOP/KEY1. Les compteurs de temps de la machine sont restaurés, pas avancés ; leurs relations historiques et leurs dépendances avec le CPU, l'APU, les DMA et le PPU ne sont pas exhaustivement vérifiées par ce bloc. IF/IE, JOYP, mémoire, cartouche, APU et PPU restent indépendants et devront être cohérents au moment de la restauration complète.
+
+[RavenCore 473eeb0, timer.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/timers/timer.hpp) et [machine.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/machine/machine.hpp) consultés pour les registres et les états de recharge et de transition. Format adapté aux frontières de M-cycle de RavenHybride et à ses compteurs de dots.
+
+Preuves : cgb_clock_state vérifie les formats exacts, le DIV post-boot, les compteurs 64 bits, les refus atomiques de tailles, versions, flags et phases, la restauration sans IRQ immédiate, la reprise des cycles A/B du timer et les écritures TIMA/TMA pendant le cycle de recharge. Les transitions normale/double vitesse puis double/normale sont restaurées avec 1927 périodes restantes ; deux CPU comparent leurs états et leurs horloges à chaque step(), jusqu'à la reprise des instructions. Les 32 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : états instantanés des DMA, incluant la progression des transferts OAM et GDMA/HDMA, puis entrées, PPU et APU avant la restauration complète de la machine.

@@ -92,10 +92,16 @@ public:
     [[nodiscard]] bool export_memory_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_memory_state(std::span<const std::uint8_t> bytes) noexcept;
 
+    // Horloges, KEY1 et timer, restaurés ensemble sans avance matérielle.
+    static constexpr std::size_t clock_snapshot_size = 20 + Timer::snapshot_size;
+    [[nodiscard]] bool export_clock_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_clock_state(std::span<const std::uint8_t> bytes) noexcept;
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 
 private:
+    static constexpr unsigned speed_switch_periods = 2050;
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;
     [[nodiscard]] bool apu_divider_high() const noexcept;

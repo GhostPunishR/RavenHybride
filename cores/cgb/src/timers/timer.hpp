@@ -3,7 +3,9 @@
 #include "interrupts/interrupt_controller.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -50,6 +52,32 @@ public:
         // RavenCore représente une variante CGB qui déclenche un tick
         // à l'activation lorsque la nouvelle entrée est déjà haute.
         else if (!old_enabled && selected_bit(tac_)) increment();
+    }
+
+    static constexpr std::size_t snapshot_size = 7;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = static_cast<std::uint8_t>(divider_);
+        bytes[2] = static_cast<std::uint8_t>(divider_ >> 8);
+        bytes[3] = tima_;
+        bytes[4] = tma_;
+        bytes[5] = tac_;
+        bytes[6] = static_cast<std::uint8_t>((reload_pending_ ? 1u : 0u) | (reload_cycle_ ? 2u : 0u));
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[5] > 7 || bytes[6] > 2)
+            return false;
+        // Cycle A : TIMA vaut zéro. Cycle B : TIMA contient TMA, écritures TIMA ignorées.
+        if ((bytes[6] == 1 && bytes[3] != 0) || (bytes[6] == 2 && bytes[3] != bytes[4]))
+            return false;
+        divider_ = static_cast<std::uint16_t>(bytes[1] | (bytes[2] << 8));
+        tima_ = bytes[3]; tma_ = bytes[4]; tac_ = bytes[5];
+        reload_pending_ = bytes[6] == 1;
+        reload_cycle_ = bytes[6] == 2;
+        return true;
     }
 
 private:

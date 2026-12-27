@@ -221,6 +221,40 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     }
 }
 
+bool Bus::export_clock_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != clock_snapshot_size) return false;
+    bytes[0] = 1;
+    for (unsigned i = 0; i < 8; ++i) {
+        bytes[1 + i] = static_cast<std::uint8_t>(mcycles_ >> (8u * i));
+        bytes[9 + i] = static_cast<std::uint8_t>(dots_ >> (8u * i));
+    }
+    bytes[17] = static_cast<std::uint8_t>(switch_remaining_);
+    bytes[18] = static_cast<std::uint8_t>(switch_remaining_ >> 8);
+    bytes[19] = static_cast<std::uint8_t>((double_speed_ ? 1u : 0u) | (speed_armed_ ? 2u : 0u));
+    return timer_.export_state(bytes.subspan(20));
+}
+
+bool Bus::import_clock_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != clock_snapshot_size || bytes[0] != 1 || bytes[19] > 3 ||
+        (bytes[9] & 1u) != 0) return false;
+    const auto remaining = static_cast<unsigned>(bytes[17]) | (static_cast<unsigned>(bytes[18]) << 8);
+    if (remaining > speed_switch_periods || (remaining != 0 && (bytes[19] & 2u) != 0))
+        return false;
+    std::uint64_t mcycles{}, dots{};
+    for (unsigned i = 0; i < 8; ++i) {
+        mcycles |= static_cast<std::uint64_t>(bytes[1 + i]) << (8u * i);
+        dots |= static_cast<std::uint64_t>(bytes[9 + i]) << (8u * i);
+    }
+    // Après validation du bloc timer, aucune opération ne peut échouer.
+    if (!timer_.import_state(bytes.subspan(20))) return false;
+    mcycles_ = mcycles;
+    dots_ = dots;
+    switch_remaining_ = remaining;
+    double_speed_ = (bytes[19] & 1u) != 0;
+    speed_armed_ = (bytes[19] & 2u) != 0;
+    return true;
+}
+
 std::uint8_t Bus::key1() const noexcept {
     return static_cast<std::uint8_t>(0x7e | (double_speed_ ? 0x80 : 0) | (speed_armed_ ? 1 : 0));
 }
@@ -241,7 +275,7 @@ bool Bus::begin_stop() noexcept {
     if (!speed_armed_) return false;
     speed_armed_ = false;
     // 2050 périodes de M-cycle à la vitesse de départ, sans horloge CPU.
-    switch_remaining_ = 2050;
+    switch_remaining_ = speed_switch_periods;
     return true;
 }
 
