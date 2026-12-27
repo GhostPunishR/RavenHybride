@@ -32,12 +32,18 @@ public:
     void tick(unsigned dots) noexcept;
     [[nodiscard]] bool rumble_active() const noexcept;
 
+    // RAM batterie uniquement, sans registre ni RTC. Tampons de taille exacte.
+    [[nodiscard]] std::size_t battery_ram_size() const noexcept;
+    [[nodiscard]] bool export_battery_ram(std::span<std::uint8_t> output) const noexcept;
+    [[nodiscard]] bool import_battery_ram(std::span<const std::uint8_t> input) noexcept;
+
 private:
     [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;
 
     std::vector<std::uint8_t> rom_;
     std::vector<std::uint8_t> ram_;
     std::variant<std::monostate, Mbc1, Mbc2, Mbc3, Mbc5> controller_;
+    bool battery_{};
 };
 
 } // namespace ravenhybride::cgb

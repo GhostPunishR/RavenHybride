@@ -97,3 +97,7 @@ add_test(NAME cgb_mbc5 COMMAND cgb_mbc5_test)
 add_executable(cgb_rumble_test rumble_test.cpp)
 target_link_libraries(cgb_rumble_test PRIVATE raven_cgb)
 add_test(NAME cgb_rumble COMMAND cgb_rumble_test)
+
+add_executable(cgb_battery_test battery_test.cpp)
+target_link_libraries(cgb_battery_test PRIVATE raven_cgb)
+add_test(NAME cgb_battery COMMAND cgb_battery_test)

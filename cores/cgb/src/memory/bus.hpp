@@ -59,6 +59,15 @@ public:
     }
     [[nodiscard]] std::uint64_t dropped_audio_samples() const noexcept { return apu_.dropped_audio_samples(); }
 
+    // Transferts de RAM batterie à une frontière d'exécution, sans cycle émulé.
+    [[nodiscard]] std::size_t battery_ram_size() const noexcept { return cartridge_.battery_ram_size(); }
+    [[nodiscard]] bool export_battery_ram(std::span<std::uint8_t> output) const noexcept {
+        return cartridge_.export_battery_ram(output);
+    }
+    [[nodiscard]] bool import_battery_ram(std::span<const std::uint8_t> input) noexcept {
+        return cartridge_.import_battery_ram(input);
+    }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

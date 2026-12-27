@@ -3,11 +3,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
 class Mbc2 {
 public:
+    static constexpr std::size_t ram_size = 512;
+
     void write(std::uint16_t address, std::uint8_t value) noexcept {
         if (address < 0x4000) {
             if ((address & 0x0100u) != 0) bank_ = value & 0x0fu;
@@ -29,9 +32,16 @@ public:
         return static_cast<std::uint8_t>(0xf0u | cells_[address & 0x01ffu]);
     }
 
+    [[nodiscard]] std::span<const std::uint8_t, ram_size> ram_cells() const noexcept { return cells_; }
+
+    void restore_ram(std::span<const std::uint8_t, ram_size> data) noexcept {
+        for (std::size_t i = 0; i < cells_.size(); ++i)
+            cells_[i] = static_cast<std::uint8_t>(data[i] & 0x0fu);
+    }
+
 private:
     // Une cellule de quatre bits par octet ; seules les neuf lignes basses sont câblées.
-    std::array<std::uint8_t, 512> cells_{};
+    std::array<std::uint8_t, ram_size> cells_{};
     unsigned bank_{1};
     bool ram_enabled_{};
 };

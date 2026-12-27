@@ -1,5 +1,6 @@
 #include "cartridge/cartridge.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace ravenhybride::cgb {
@@ -15,6 +16,7 @@ struct Layout {
     std::size_t ram_size{};
     bool rtc{};
     bool rumble{};
+    bool battery{};
 };
 
 Layout validate_header(std::span<const std::uint8_t> image) {
@@ -58,7 +60,9 @@ Layout validate_header(std::span<const std::uint8_t> image) {
         checksum = (checksum - image[address] - 1u) & 0xffu;
     if (checksum != image[0x14d])
         throw std::invalid_argument("Checksum d'en-tête ROM invalide");
-    return {mapper, ram_size, type == 0x0f || type == 0x10, rumble};
+    const bool battery = type == 0x03 || type == 0x06 || type == 0x0f || type == 0x10 ||
+        type == 0x13 || type == 0x1b || type == 0x1e;
+    return {mapper, ram_size, type == 0x0f || type == 0x10, rumble, battery};
 }
 } // namespace
 
@@ -75,6 +79,7 @@ Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) {
         else if (layout.mapper == Mapper::mbc3) controller_.emplace<Mbc3>(layout.rtc);
         else if (layout.mapper == Mapper::mbc5) controller_.emplace<Mbc5>(layout.rumble);
         ram_.resize(layout.ram_size);
+        battery_ = layout.battery;
     }
     rom_.assign(image.begin(), image.end());
 }
@@ -131,6 +136,29 @@ void Cartridge::tick(unsigned dots) noexcept {
 bool Cartridge::rumble_active() const noexcept {
     const auto* mbc5 = std::get_if<Mbc5>(&controller_);
     return mbc5 && mbc5->rumble_active();
+}
+
+std::size_t Cartridge::battery_ram_size() const noexcept {
+    if (!battery_) return 0;
+    return std::holds_alternative<Mbc2>(controller_) ? Mbc2::ram_size : ram_.size();
+}
+
+bool Cartridge::export_battery_ram(std::span<std::uint8_t> output) const noexcept {
+    const auto size = battery_ram_size();
+    if (size == 0 || output.size() != size) return false;
+    if (const auto* mbc2 = std::get_if<Mbc2>(&controller_)) {
+        const auto cells = mbc2->ram_cells();
+        std::copy(cells.begin(), cells.end(), output.begin());
+    } else std::copy(ram_.begin(), ram_.end(), output.begin());
+    return true;
+}
+
+bool Cartridge::import_battery_ram(std::span<const std::uint8_t> input) noexcept {
+    const auto size = battery_ram_size();
+    if (size == 0 || input.size() != size) return false;
+    if (auto* mbc2 = std::get_if<Mbc2>(&controller_)) mbc2->restore_ram(input.first<Mbc2::ram_size>());
+    else std::copy(input.begin(), input.end(), ram_.begin());
+    return true;
 }
 
 } // namespace ravenhybride::cgb
