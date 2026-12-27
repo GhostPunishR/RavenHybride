@@ -97,6 +97,11 @@ public:
     [[nodiscard]] bool export_clock_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_clock_state(std::span<const std::uint8_t> bytes) noexcept;
 
+    // Contrôleurs DMA uniquement ; les octets déjà copiés appartiennent au bloc mémoire.
+    static constexpr std::size_t dma_snapshot_size = 1 + OamDma::snapshot_size + VramDma::snapshot_size;
+    [[nodiscard]] bool export_dma_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_dma_state(std::span<const std::uint8_t> bytes) noexcept;
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

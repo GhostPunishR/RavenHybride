@@ -640,3 +640,27 @@ Les tailles, versions, bits réservés, dots impairs, compteurs de transition au
 Preuves : cgb_clock_state vérifie les formats exacts, le DIV post-boot, les compteurs 64 bits, les refus atomiques de tailles, versions, flags et phases, la restauration sans IRQ immédiate, la reprise des cycles A/B du timer et les écritures TIMA/TMA pendant le cycle de recharge. Les transitions normale/double vitesse puis double/normale sont restaurées avec 1927 périodes restantes ; deux CPU comparent leurs états et leurs horloges à chaque step(), jusqu'à la reprise des instructions. Les 32 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : états instantanés des DMA, incluant la progression des transferts OAM et GDMA/HDMA, puis entrées, PPU et APU avant la restauration complète de la machine.
+
+## État instantané des DMA v1 (phase 2)
+
+La [CI 52186123633](https://github.com/GhostPunishR/RavenHybride/actions/runs/52186123633) du bloc horloges/timer a réussi sur Linux et en compilation Android ; Windows et macOS restent à confirmer.
+
+`Bus::export_dma_state` et `import_dma_state` échangent ensemble les deux contrôleurs DMA à une frontière de step(), dans un bloc fixe de `Bus::dma_snapshot_size` (17 octets) : version 1 du bloc bus, puis bloc OAM DMA v1 (6 octets), puis bloc VDMA v1 (10 octets). Les contrôleurs sont de petits objets valeur ; l'import valide deux copies avant d'affecter l'état réel. Aucun tick, copie d'octet vers OAM/VRAM, notification HBlank ou avance de temps n'est effectué à l'import.
+
+| Octets du bloc bus | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-6 | OAM : version, FF46 brut, source uint16 LE, index (0 à 160), flags (bit 0 demande, bit 1 préparation, bit 2 actif) |
+| 7-16 | VDMA : version, source, destination (offset VRAM), octets restants, octets restants du bloc courant (4 uint16 LE), flags (bit 0 actif, bit 1 HDMA, bit 2 premier dot de copie effectué) |
+
+Pour OAM, la page demandée et la source du transfert actuel restent distinctes lors d'un redémarrage. L'import vérifie l'alignement et la plage de source, l'index, la cohérence de l'activité et de la demande, les bits réservés et l'égalité page/source lorsque le transfert est actif sans nouvelle demande. FF46 au repos peut conserver la valeur initiale FF.
+
+Pour VDMA, GDMA actif exige un compteur de bloc égal au nombre total d'octets restants. HDMA actif exige un bloc de 0 à 16 octets, cohérent avec le reste du transfert ; zéro représente l'attente de HBlank. La phase intermédiaire de copie est conservée. Le contrôle de la plage de source autorisée est partagé avec le lancement normal ; un transfert actif ne peut pas avoir une destination hors de la banque VRAM. Les états inactifs incluent l'annulation HDMA et la fin de banque avec longueur résiduelle. Les écritures partielles des registres VDMA au repos sont préservées, même lorsqu'elles ne permettent pas de lancer immédiatement un transfert, notamment FF54 après la fin de banque (destination jusqu'à 20F0). Les tailles, versions, flags, compteurs et combinaisons incohérents sont refusés sans modifier aucun contrôleur.
+
+Le bloc contient les registres et la progression, pas les octets déjà copiés : ils appartiennent au bloc mémoire. La cohérence avec les banques, le CPU, les horloges et les phases PPU/HBlank doit être assurée par la future restauration machine. Aucun changement de comportement DMA normal n'est introduit par ce format.
+
+Sources : RavenCore 473eeb0, [oam_dma.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/dma/oam_dma.hpp) et [hdma.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/dma/hdma.hpp), consultés pour les registres persistés et les contraintes de cohérence. Format adapté au modèle RavenHybride (OAM par M-cycle, VDMA par dot, mémoire vidéo dans le bus).
+
+Preuves : cgb_dma_state contrôle le format, la taille et la validation atomique conjointe, le redémarrage OAM sur une autre source et les conflits de bus, le GDMA partiel avec CPU bloqué aux deux vitesses, la reprise HDMA en attente et entre les deux dots de copie, l'annulation y compris entre ces deux dots, le HBlank réel sur deux bus à phase PPU équivalente, la fin de banque et les registres partiellement écrits. Les 33 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané JOYP, incluant la sélection des lignes, les touches pressées et le réveil STOP en attente, puis PPU et APU avant la restauration complète de la machine.

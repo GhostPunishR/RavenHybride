@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 
 namespace ravenhybride::cgb {
@@ -43,6 +45,36 @@ public:
         if (source_ < 0x8000 || (source_ >= 0xa000 && source_ < 0xc000)) return address < 0xc000;
         if (source_ < 0xa000) return address >= 0x8000 && address < 0xa000;
         return address >= 0xc000;
+    }
+
+    static constexpr std::size_t snapshot_size = 6;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        bytes[1] = page_;
+        bytes[2] = static_cast<std::uint8_t>(source_);
+        bytes[3] = static_cast<std::uint8_t>(source_ >> 8);
+        bytes[4] = static_cast<std::uint8_t>(index_);
+        bytes[5] = static_cast<std::uint8_t>((pending_ ? 1u : 0u) |
+            (startup_ ? 2u : 0u) | (active_ ? 4u : 0u));
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[2] != 0 ||
+            bytes[3] >= 0xe0 || bytes[4] > 160 || bytes[5] > 7) return false;
+        const bool pending = (bytes[5] & 1u) != 0;
+        const bool startup = (bytes[5] & 2u) != 0;
+        const bool active = (bytes[5] & 4u) != 0;
+        if ((startup && !pending) || ((pending || active) && bytes[1] >= 0xe0) ||
+            (active && (bytes[4] == 0 || bytes[4] == 160)) ||
+            (!active && bytes[4] != 0 && bytes[4] != 160) ||
+            (active && !pending && bytes[1] != bytes[3])) return false;
+        page_ = bytes[1];
+        source_ = static_cast<std::uint16_t>(static_cast<unsigned>(bytes[3]) << 8);
+        index_ = bytes[4];
+        pending_ = pending; startup_ = startup; active_ = active;
+        return true;
     }
 
 private:

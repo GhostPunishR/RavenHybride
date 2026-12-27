@@ -57,6 +57,25 @@ bool Bus::import_memory_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
+bool Bus::export_dma_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != dma_snapshot_size) return false;
+    bytes[0] = 1;
+    return oam_dma_.export_state(bytes.subspan(1, OamDma::snapshot_size)) &&
+           vram_dma_.export_state(bytes.subspan(1 + OamDma::snapshot_size));
+}
+
+bool Bus::import_dma_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != dma_snapshot_size || bytes[0] != 1) return false;
+    // Deux petits états temporaires garantissent un refus atomique des deux DMA.
+    auto oam = oam_dma_;
+    auto vram = vram_dma_;
+    if (!oam.import_state(bytes.subspan(1, OamDma::snapshot_size)) ||
+        !vram.import_state(bytes.subspan(1 + OamDma::snapshot_size))) return false;
+    oam_dma_ = oam;
+    vram_dma_ = vram;
+    return true;
+}
+
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
     const auto offset = static_cast<unsigned>(address & 0x1fff);
     if (offset < 0x1000) return offset;

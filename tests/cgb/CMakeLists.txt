@@ -125,3 +125,7 @@ add_test(NAME cgb_cartridge_state COMMAND cgb_cartridge_state_test)
 add_executable(cgb_clock_state_test clock_state_test.cpp)
 target_link_libraries(cgb_clock_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_clock_state COMMAND cgb_clock_state_test)
+
+add_executable(cgb_dma_state_test dma_state_test.cpp)
+target_link_libraries(cgb_dma_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_dma_state COMMAND cgb_dma_state_test)

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 
 namespace ravenhybride::cgb {
@@ -35,8 +38,7 @@ public:
             return;
         }
         const unsigned length = ((value & 0x7fu) + 1) * 16;
-        if (!(source_ < 0x8000 && source_ + length <= 0x8000) &&
-            !(source_ >= 0xa000 && source_ + length <= 0xe000))
+        if (!valid_source(source_, length))
             throw std::runtime_error("Source VDMA CGB non implémentée");
         if (destination_ >= 0x2000)
             throw std::runtime_error("Destination VDMA hors banque");
@@ -70,7 +72,52 @@ public:
         }
     }
 
+    static constexpr std::size_t snapshot_size = 10;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
+        if (bytes.size() != snapshot_size) return false;
+        bytes[0] = 1;
+        const std::array values{source_, destination_, remaining_, block_remaining_};
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            bytes[1 + 2 * i] = static_cast<std::uint8_t>(values[i]);
+            bytes[2 + 2 * i] = static_cast<std::uint8_t>(values[i] >> 8);
+        }
+        bytes[9] = static_cast<std::uint8_t>((active_ ? 1u : 0u) |
+            (hblank_ ? 2u : 0u) | (byte_halfway_ ? 4u : 0u));
+        return true;
+    }
+
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[9] > 7) return false;
+        const auto word = [bytes](std::size_t offset) {
+            return static_cast<unsigned>(bytes[offset]) | (static_cast<unsigned>(bytes[offset + 1]) << 8);
+        };
+        const auto source = word(1), destination = word(3), remaining = word(5), block = word(7);
+        const bool active = (bytes[9] & 1u) != 0;
+        const bool hblank = (bytes[9] & 2u) != 0;
+        const bool halfway = (bytes[9] & 4u) != 0;
+        // Une écriture FF54 après la fin de banque conserve le bit 13 de destination.
+        if (destination > 0x20f0 || (destination >= 0x2000 && (destination & 15u) != 0) ||
+            remaining > 0x800 || block > remaining) return false;
+        if (active) {
+            if (remaining == 0 || destination >= 0x2000 || !valid_source(source, remaining))
+                return false;
+            if (hblank) {
+                if (block > 16 || remaining % 16 != block % 16 || (block == 0 && halfway))
+                    return false;
+            } else if (block != remaining) return false;
+        } else if (block != 0 || (halfway && (!hblank || remaining == 0))) return false;
+        source_ = source; destination_ = destination;
+        remaining_ = remaining; block_remaining_ = block;
+        active_ = active; hblank_ = hblank; byte_halfway_ = halfway;
+        return true;
+    }
+
 private:
+    [[nodiscard]] static constexpr bool valid_source(unsigned source, unsigned length) noexcept {
+        return (source < 0x8000 && source + length <= 0x8000) ||
+               (source >= 0xa000 && source + length <= 0xe000);
+    }
+
     unsigned source_{};
     unsigned destination_{};
     unsigned remaining_{};
