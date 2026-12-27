@@ -7,6 +7,7 @@
 #include "timers/timer.hpp"
 #include "ppu/palette_ram.hpp"
 #include "ppu/lcd.hpp"
+#include "ppu/scanline_renderer.hpp"
 
 #include <array>
 #include <cstddef>
@@ -42,6 +43,9 @@ public:
     [[nodiscard]] bool joypad_active() const noexcept { return joypad_.active(); }
     [[nodiscard]] bool take_stop_wake() noexcept { return joypad_.take_wake(); }
 
+    [[nodiscard]] const ScanlineRenderer::Framebuffer& framebuffer() const noexcept { return renderer_.framebuffer(); }
+    [[nodiscard]] std::uint64_t frames() const noexcept { return renderer_.frames(); }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 
@@ -55,7 +59,7 @@ private:
 
     std::array<std::uint8_t, rom_size> rom_{};
     std::array<std::uint8_t, 0x8000> wram_{};
-    std::array<std::array<std::uint8_t, 0x2000>, 2> vram_{};
+    ScanlineRenderer::Vram vram_{};
     std::array<std::uint8_t, 160> oam_{};
     std::array<std::uint8_t, 0x7f> hram_{};
     InterruptController& interrupts_;
@@ -66,6 +70,7 @@ private:
     Lcd lcd_;
     PaletteRam bg_palette_;
     PaletteRam obj_palette_;
+    ScanlineRenderer renderer_;
     std::uint8_t svbk_{1};
     std::uint8_t vbk_{};
     std::uint64_t mcycles_{};

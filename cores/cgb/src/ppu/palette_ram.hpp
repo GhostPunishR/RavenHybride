@@ -13,6 +13,12 @@ public:
     }
     void write_index(std::uint8_t value) noexcept { index_ = value & 0xbf; }
     [[nodiscard]] std::uint8_t read_data() const noexcept { return bytes_[index_ & 0x3f]; }
+    [[nodiscard]] std::uint16_t color(unsigned palette, unsigned index) const noexcept {
+        const unsigned offset = (palette & 7u) * 8 + (index & 3u) * 2;
+        const unsigned low = bytes_[offset];
+        const unsigned high = bytes_[offset + 1];
+        return static_cast<std::uint16_t>(low | ((high & 0x7fu) << 8));
+    }
     void write_data(std::uint8_t value, bool accessible) noexcept {
         if (accessible) bytes_[index_ & 0x3f] = value;
         if ((index_ & 0x80) != 0)

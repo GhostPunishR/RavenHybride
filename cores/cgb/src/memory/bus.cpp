@@ -33,6 +33,8 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     if (address == 0xff07) return timer_.read_tac();
     if (address == 0xff40) return lcd_.control();
     if (address == 0xff41) return lcd_.status();
+    if (address == 0xff42 || address == 0xff43 || address == 0xff4a || address == 0xff4b)
+        return renderer_.read(address);
     if (address == 0xff44) return lcd_.ly();
     if (address == 0xff45) return lcd_.compare();
     if (address == 0xff46) return oam_dma_.read_register();
@@ -56,7 +58,16 @@ void Bus::tick_video(unsigned dots, bool halted) {
             vram_dma_.tick(2, [this](std::uint16_t address) { return peek(address); },
                 [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
         }
-        if (lcd_.tick_pair()) vram_dma_.notify_hblank();
+        const auto previous_mode = lcd_.mode();
+        if (lcd_.tick_pair()) {
+            renderer_.render_line(lcd_.ly(), lcd_.control(), vram_, bg_palette_);
+            vram_dma_.notify_hblank();
+        }
+        const auto mode = lcd_.mode();
+        if (mode != previous_mode) {
+            if (mode == Lcd::Mode::oam) renderer_.start_line(lcd_.ly());
+            if (mode == Lcd::Mode::vblank) renderer_.finish_frame();
+        }
     }
 }
 
@@ -115,9 +126,12 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     } else if (address == 0xff07) {
         timer_.write_tac(value);
     } else if (address == 0xff40) {
+        renderer_.control_changed(lcd_.control(), value);
         lcd_.write_control(value);
     } else if (address == 0xff41) {
         lcd_.write_status(value);
+    } else if (address == 0xff42 || address == 0xff43 || address == 0xff4a || address == 0xff4b) {
+        renderer_.write(address, value);
     } else if (address == 0xff44) {
         // LY est en lecture seule.
     } else if (address == 0xff45) {
