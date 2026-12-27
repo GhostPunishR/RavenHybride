@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-14
           g++-14 --version
-          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++-14
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=g++-14 -DRAVENHYBRIDE_EXPECTED_CXX_VERSION=14.2.0
           cmake --build build
           ctest --test-dir build --output-on-failure --verbose --no-tests=error
       - name: Windows LLVM et MSVC
@@ -43,7 +43,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           clang++ --version || exit /b 1
-          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ || exit /b 1
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DRAVENHYBRIDE_EXPECTED_CXX_VERSION=19.1.5 || exit /b 1
           cmake --build build || exit /b 1
           ctest --test-dir build --output-on-failure --verbose --no-tests=error
       - name: macOS LLVM 18
@@ -51,7 +51,7 @@ jobs:
         run: |
           compiler="$(brew --prefix llvm@18)/bin/clang++"
           "$compiler" --version
-          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER="$compiler"
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER="$compiler" -DRAVENHYBRIDE_EXPECTED_CXX_VERSION=18.1.8
           cmake --build build
           ctest --test-dir build --output-on-failure --verbose --no-tests=error
 
@@ -87,6 +87,6 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
             -DRAVEN_RUST_TARGET=aarch64-linux-android -DBUILD_TESTING=OFF \
-            -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=ON
+            -DRAVENHYBRIDE_BUILD_TOOLCHAIN_PROBE=ON -DRAVENHYBRIDE_EXPECTED_CXX_VERSION=21.0.0
           cmake --build build-android
           file build-android/tests/toolchain/libraven_phase0.so build-android/tests/toolchain/cargo/aarch64-linux-android/release/ravenhybride

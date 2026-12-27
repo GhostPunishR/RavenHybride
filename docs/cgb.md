@@ -1,0 +1,27 @@
+# CGB - Première tranche de référence
+
+Le CPU SM83 de RavenHybride commence par un interpréteur limité. Il exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
+
+- CPU : NOP, chargements A/B, SP, HL et mémoire, ADD A,B, JR NZ, CB RLC A, DI, EI et RETI.
+- Bus : ROM fixe, WRAM avec miroir et banques 0/1 fixes, HRAM, IE et IF. Les autres régions et écritures de cartouche sont explicitement refusées.
+- Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Vitesse normale uniquement.
+- Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. Les changements de requêtes pendant un accès, le HALT bug, STOP et la double vitesse ne sont pas encore modélisés.
+- État : registres CPU et mémoire contrôlables. Deux instances indépendantes reproduisent le même état, la même mémoire observée et le même compte de M-cycles. Aucun format d'état instantané n'est encore créé.
+
+## Provenance
+
+RavenCore, commit [473eeb0](https://github.com/GhostPunishR/RavenCore/commit/473eeb0ef51946d11748a98ff34d12a4b456575f), sous AGPL v3 : [cpu.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cpu/cpu.hpp), [bus.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/memory/bus.hpp). Le découpage par M-cycle, les opérations et les invariants de l'interpréteur ont servi de référence. La tranche est réécrite en types de taille fixe, sans importer le moteur ni ses tables. Le [NOTICE de RavenCore](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/NOTICE.md) identifie les cœurs GB/GBC/GBA comme issus du code maison de RavenEmu de GhostPunishR, sous AGPL v3. Aucune palette externe, ROM ou donnée de tiers n'est reprise.
+
+Documentation matérielle : [Pan Docs](https://gbdev.io/pandocs/), carte mémoire et interruptions ; [RGBDS gbz80](https://rgbds.gbdev.io/docs/), instructions et cycles. Les tests sont écrits pour RavenHybride, sans reprise de ROM de test externe.
+
+## Vérification
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build -R cgb_cpu --output-on-failure
+```
+
+Le test synthétique contrôle les registres, les drapeaux, la WRAM, le miroir et 33 M-cycles. Les tests séparés couvrent la priorité des interruptions, la pile, RETI, la désactivation après EI, les limites des opérations arithmétiques, un saut négatif et le refus explicite d'opérations hors périmètre.
+
+Contrôle local : GCC 14.2.0 en mode C++26, avec -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, test réussi. ASan et UBSan passent également avec detect_leaks=0, car LeakSanitizer est incompatible avec l'environnement d'exécution sous ptrace. Les builds CMake/CTest multiplateformes restent à observer en CI.

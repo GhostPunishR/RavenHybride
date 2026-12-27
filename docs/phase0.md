@@ -6,7 +6,7 @@ La preuve réside dans tests/toolchain/ et n'est pas le runtime de RavenHybride.
 
 - CMake 4.2.3 et Ninja 1.13.0 : versions fixées en CI.
 - Rust 1.101.0, édition 2024 : fixé par rust-toolchain.toml.
-- Linux : GCC 14 ; macOS : LLVM 18 ; Windows : Clang avec outils MSVC. Les versions exactes des compilateurs installés sont affichées en CI, pas encore épinglées au patch.
+- Linux : GCC 14 ; macOS : LLVM 18 ; Windows : Clang avec outils MSVC. Les patchs observés et attendus en CI sont GCC 14.2.0, Clang Windows 19.1.5 et Clang macOS 18.1.8. Le contrôle RAVENHYBRIDE_EXPECTED_CXX_VERSION refuse un écart. Cela détecte une dérive du runner sans installer de compilateur non vérifié.
 - Android : NDK r30 (30.0.16248370), ARM64, API 24. Téléchargement de l'archive officielle par la CI avec contrôle SHA-1, indépendamment de sdkmanager. Le test Android est une compilation et une édition de liens, pas une exécution sur appareil.
 - Python 3.12 : uniquement pour la vérification des textes.
 
@@ -34,4 +34,15 @@ Sous Windows, utiliser un environnement développeur MSVC et sélectionner une c
 | macOS | Compilation C++26, liaison Rust et exécution |
 | Android ARM64 | Compilation et liaison, puis exécution sur appareil séparément |
 
-Premier contrôle local : GCC 14.2.0 compile la bibliothèque C++ en mode C++26 (202400). Un appel de l'ABI C depuis Python via ctypes valide les cinq valeurs, et la macro SIMD n'est pas disponible dans cette configuration. CMake, Ninja, Rust et le NDK sont absents de l'environnement local ; aucune liaison Rust ni exécution sur les autres plateformes n'y a été validée. La première CI Linux (exécution 52033869139) confirme la compilation GCC 14.2.0, l'édition de liens Rust 1.101.0 et le test CTest, sans échec. La première tentative Android a échoué avant compilation (sdkmanager absent du runner). La récupération directe du NDK officiel remplace cette étape. La première tentative Windows a révélé que Clang 19.1.5 annonce 202004 dans _MSVC_LANG même avec -std=c++26. Le contrôle utilise désormais __cplusplus pour Clang et GCC, et _MSVC_LANG uniquement pour MSVC. La CI 52034078960 valide ensuite Linux (GCC 14.2.0) et Windows (Clang 19.1.5) avec liaison Rust et CTest. Android ARM64 (NDK r30, Clang 21.0.0) compile et lie les deux binaires ELF AArch64. La CI 52034348342 confirme également le test natif sur macOS ARM64 (Clang 18.1.8), ainsi que les trois autres jobs après le déplacement des sources. L'exécution sur appareil Android reste à vérifier. Le CGB commencera après la validation de la phase 0.
+Premier contrôle local : GCC 14.2.0 compile la bibliothèque C++ en mode C++26 (202400). Un appel de l'ABI C depuis Python via ctypes valide les cinq valeurs, et la macro SIMD n'est pas disponible dans cette configuration. CMake, Ninja, Rust et le NDK sont absents de l'environnement local ; aucune liaison Rust ni exécution sur les autres plateformes n'y a été validée. La première CI Linux (exécution 52033869139) confirme la compilation GCC 14.2.0, l'édition de liens Rust 1.101.0 et le test CTest, sans échec. La première tentative Android a échoué avant compilation (sdkmanager absent du runner). La récupération directe du NDK officiel remplace cette étape. La première tentative Windows a révélé que Clang 19.1.5 annonce 202004 dans _MSVC_LANG même avec -std=c++26. Le contrôle utilise désormais __cplusplus pour Clang et GCC, et _MSVC_LANG uniquement pour MSVC. La CI 52034078960 valide ensuite Linux (GCC 14.2.0) et Windows (Clang 19.1.5) avec liaison Rust et CTest. Android ARM64 (NDK r30, Clang 21.0.0) compile et lie les deux binaires ELF AArch64. La CI 52034348342 confirme également le test natif sur macOS ARM64 (Clang 18.1.8), ainsi que les trois autres jobs après le déplacement des sources. L'exécution sur appareil Android reste à vérifier. Après le renommage Cargo, la CI 52034708991 passe déjà Linux, Windows et la compilation Android ; son job macOS attend un runner. La preuve multiplateforme initiale est disponible et la tranche CGB peut commencer. Sur Android le compilateur identifié est Clang 21.0.0.
+
+## Disponibilité observée
+
+| Cible | Compilateur | Mode C++ | SIMD standard | ABI C |
+| --- | --- | --- | --- | --- |
+| Linux | GCC 14.2.0 | 202400 | Macro absente | Exécution réussie |
+| Windows | Clang 19.1.5 | 202400 | Macro absente | Exécution réussie |
+| macOS ARM64 | Clang 18.1.8 | 202400 | Macro absente | Exécution réussie |
+| Android ARM64 | Clang 21.0.0, NDK r30 | Contrôle de compilation réussi | Non mesuré | Liaison réussie, exécution non vérifiée |
+
+La réflexion et les contrats ne sont pas requis par le CGB initial. Leur support n'est pas revendiqué. La SIMD standard n'est pas utilisée avant preuve de disponibilité. Le contrôle de version est limité à la CI pour ne pas imposer un patch de compilateur aux développeurs.

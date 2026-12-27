@@ -1,0 +1,43 @@
+#pragma once
+
+#include "interrupts/interrupt_controller.hpp"
+#include "memory/bus.hpp"
+
+#include <cstdint>
+
+namespace ravenhybride::cgb {
+
+struct CpuState {
+    std::uint8_t a{}, f{}, b{}, c{}, d{}, e{}, h{}, l{};
+    std::uint16_t sp{};
+    std::uint16_t pc{0x0100};
+    bool ime{};
+    bool ei_pending{};
+
+    bool operator==(const CpuState&) const = default;
+};
+
+// Interpréteur de référence limité au programme synthétique. Le PC initial
+// est un point d'entrée de test, pas une simulation de la boot ROM.
+class Cpu {
+public:
+    Cpu(Bus& bus, InterruptController& interrupts) noexcept
+        : bus_(bus), interrupts_(interrupts) {}
+
+    [[nodiscard]] const CpuState& state() const noexcept { return state_; }
+    [[nodiscard]] std::uint64_t step();
+
+private:
+    [[nodiscard]] std::uint8_t fetch8();
+    [[nodiscard]] std::uint16_t fetch16();
+    [[nodiscard]] std::uint16_t hl() const noexcept;
+    void execute(std::uint8_t opcode);
+    void execute_cb();
+    void service_interrupt(std::uint8_t pending);
+
+    Bus& bus_;
+    InterruptController& interrupts_;
+    CpuState state_{};
+};
+
+} // namespace ravenhybride::cgb
