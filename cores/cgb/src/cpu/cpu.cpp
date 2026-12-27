@@ -12,6 +12,14 @@ constexpr std::uint8_t half_carry_flag = 0x20;
 constexpr std::uint8_t carry_flag = 0x10;
 }
 
+std::uint8_t Cpu::fetch_opcode() {
+    if (state_.halt_bug) {
+        state_.halt_bug = false;
+        return bus_.read_mcycle(state_.pc);
+    }
+    return fetch8();
+}
+
 std::uint8_t Cpu::fetch8() {
     const auto value = bus_.read_mcycle(state_.pc);
     ++state_.pc;
@@ -101,13 +109,28 @@ void Cpu::daa() noexcept {
 
 std::uint64_t Cpu::step() {
     const auto before = bus_.mcycles();
+    if (bus_.speed_switching()) {
+        bus_.advance_speed_switch();
+        return 0; // L'horloge CPU est suspendue ; les dots de base avancent.
+    }
+    if (state_.stopped) {
+        if (!bus_.take_stop_wake()) return 0;
+        state_.stopped = false;
+    }
     const auto pending = interrupts_.pending();
+    if (state_.halted) {
+        if (pending == 0) {
+            bus_.idle_mcycle();
+            return bus_.mcycles() - before;
+        }
+        state_.halted = false;
+    }
     if (state_.ime && pending != 0) {
         service_interrupt(pending);
     } else {
         const bool enable_after = state_.ei_pending;
         state_.ei_pending = false;
-        const auto opcode = fetch8();
+        const auto opcode = fetch_opcode();
         execute(opcode);
         // EI ne prend effet qu'après l'instruction suivante, sauf DI.
         if (enable_after && opcode != 0xf3) state_.ime = true;
@@ -197,7 +220,8 @@ std::uint8_t Cpu::rotate_shift(unsigned operation, std::uint8_t value) noexcept 
 
 void Cpu::execute(std::uint8_t opcode) {
     // Les champs de trois bits encodent aussi [HL], dont les accès sont cadencés.
-    if (opcode >= 0x40 && opcode < 0x80 && opcode != 0x76) {
+    if (opcode == 0x76) { halt(); return; }
+    if (opcode >= 0x40 && opcode < 0x80) {
         write_r8((opcode >> 3) & 7u, read_r8(opcode & 7u));
         return;
     }
@@ -226,8 +250,22 @@ void Cpu::execute(std::uint8_t opcode) {
         return;
     }
     if (opcode < 0x40) execute_low(opcode);
-    else if (opcode >= 0xc0) execute_high(opcode);
-    else throw std::runtime_error("HALT SM83 non implémenté");
+    else execute_high(opcode);
+}
+
+void Cpu::halt() noexcept {
+    if (!state_.ime && interrupts_.pending() != 0) state_.halt_bug = true;
+    else state_.halted = true;
+}
+
+void Cpu::stop() {
+    // Les variantes avec requête déjà en attente ou ligne JOYP basse
+    // ont des timings distincts et ne sont pas encore modélisées.
+    if (interrupts_.pending() != 0 || bus_.joypad_active())
+        throw std::runtime_error("STOP SM83 avec demande de réveil déjà active non implémenté");
+    // Dans le cas ordinaire, le deuxième octet est ignoré sans M-cycle CPU.
+    ++state_.pc;
+    state_.stopped = !bus_.begin_stop();
 }
 
 void Cpu::execute_low(std::uint8_t opcode) {
@@ -280,11 +318,12 @@ void Cpu::execute_low(std::uint8_t opcode) {
         bus_.write_mcycle(static_cast<std::uint16_t>(address + 1), static_cast<std::uint8_t>(state_.sp >> 8));
         return;
     }
+    case 0x10: stop(); return;
     case 0x27: daa(); return;
     case 0x2f: state_.a = static_cast<std::uint8_t>(~state_.a); state_.f |= subtract_flag | half_carry_flag; return;
     case 0x37: state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) | carry_flag); return;
     case 0x3f: state_.f = static_cast<std::uint8_t>((state_.f & zero_flag) | ((state_.f ^ carry_flag) & carry_flag)); return;
-    default: throw std::runtime_error("STOP SM83 non implémenté");
+    default: throw std::runtime_error("Opcode SM83 invalide");
     }
 }
 
@@ -380,6 +419,11 @@ void Cpu::service_interrupt(std::uint8_t pending) {
     const auto mask = static_cast<std::uint8_t>(1u << index);
     state_.ime = false;
     state_.ei_pending = false;
+    if (state_.halt_bug) {
+        // EI suivi de HALT avec IRQ en attente revient sur HALT après RETI.
+        --state_.pc;
+        state_.halt_bug = false;
+    }
     interrupts_.acknowledge(mask);
     bus_.idle_mcycle();
     bus_.idle_mcycle();

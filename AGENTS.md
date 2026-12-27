@@ -77,7 +77,9 @@ Chaque dossier possède une responsabilité unique, un nom fonctionnel et un con
 - La génération de code n'est permise que si elle résout un besoin concret : tables de décodage dérivées d'une spécification, compilation JIT, shaders ou données de test reproductibles. Justifier le besoin, identifier la source de vérité et vérifier la reproductibilité.
 - Préférer un calcul à la compilation ou une petite fonction à un grand fichier généré. Ne pas versionner les sorties de build, les binaires JIT ou les shaders compilés sans raison explicitement approuvée.
 - Ne pas modifier à la main un fichier généré. Modifier sa source de vérité.
-- Découper par composant réel, sans multiplier les micro-fichiers. Réévaluer un fichier source au-delà de 800 lignes, un test au-delà de 1000 lignes ou une fonction au-delà de 80 lignes avant de l'allonger.
+- Refactorisation obligatoire lorsque le code devient trop long, complexe, répétitif ou difficile à tester. Traiter les responsabilités distinctes et simplifier avant d'ajouter de nouvelles fonctionnalités, sans créer de micro-fichiers ni d'abstractions inutiles.
+- Seuils de révision : 800 lignes par fichier source, 1000 lignes par fichier de tests ou 80 lignes par fonction. À partir de ces seuils, refactoriser avant d'allonger le code. Une exception justifiée est possible uniquement si le découpage nuit à la cohérence ou à la précision ; documenter cette décision.
+- La refactorisation préserve les interfaces utiles, le comportement, les cycles matériels et le déterminisme. Exécuter les tests avant et après, et séparer les commits de refactorisation des nouvelles fonctionnalités lorsque le périmètre le permet.
 - Séparer les refactors des changements de comportement. Ne pas réécrire des zones hors périmètre.
 
 ## 6. Conventions de style

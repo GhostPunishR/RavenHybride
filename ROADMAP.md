@@ -38,7 +38,7 @@ Sortie : un programme synthétique CGB écrit pour RavenHybride s'exécute avec 
 
 ## Phase 2 - Cœur CGB de référence
 
-Étape active. Les 243 opcodes principaux ordinaires (préfixe CB inclus) et les 256 opcodes CB sont implémentés et testés localement. HALT et STOP ne sont pas encore pris en charge ; les onze opcodes invalides sont refusés explicitement. Prochaine tranche CPU : HALT, réveil, HALT bug, STOP et double vitesse, puis interactions d'interruptions et périphériques. La CI de cette extension reste à confirmer. Voir [cgb.md](docs/cgb.md).
+Étape active. Les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés dans les scénarios synthétiques ; HALT, HALT bug, STOP ordinaire, JOYP et KEY1 ont été ajoutés. Les variantes atypiques de STOP, les interactions fines des interruptions et la synchronisation avec les périphériques restent à vérifier. Prochaine tranche : mémoire CGB et timers, dont le reset DIV lié à STOP. CI de cette extension à confirmer. Voir [cgb.md](docs/cgb.md).
 
 - [ ] Compléter le CPU SM83, les deux familles de décodage, les interruptions et les particularités de HALT, STOP et du changement de vitesse.
 - [ ] Implémenter la mémoire CGB, les banques de VRAM et WRAM, les timers, les palettes, les DMA et les entrées, selon les preuves matérielles.

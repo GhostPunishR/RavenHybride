@@ -529,8 +529,8 @@ void decimal_adjust() {
 }
 
 void opcode_coverage() {
-    constexpr std::array<unsigned, 13> rejected{
-        0x10, 0x76, 0xd3, 0xdb, 0xdd, 0xe3, 0xe4, 0xeb, 0xec, 0xed, 0xf4, 0xfc, 0xfd
+    constexpr std::array<unsigned, 11> rejected{
+        0xd3, 0xdb, 0xdd, 0xe3, 0xe4, 0xeb, 0xec, 0xed, 0xf4, 0xfc, 0xfd
     };
     for (unsigned opcode = 0; opcode < 256; ++opcode) {
         const std::array<std::uint8_t, 17> program{
@@ -553,6 +553,173 @@ void opcode_coverage() {
             std::cerr << "Opcode principal " << opcode << '\n';
             check(false, "Couverture des opcodes principaux");
         }
+    }
+}
+
+void halt_wake() {
+    for (const bool ime : {false, true}) {
+        const std::array<std::uint8_t, 7> program{
+            0x31, 0xfe, 0xff, static_cast<std::uint8_t>(ime ? 0xfb : 0x00), 0x00, 0x76, 0x04
+        };
+        auto rom = rom_with(program);
+        rom[0x40] = 0xd9;
+        InterruptController irq;
+        Bus bus(rom, irq);
+        Cpu cpu(bus, irq);
+        irq.set_enable(1);
+        for (int i = 0; i < 3; ++i) static_cast<void>(cpu.step());
+        check(cpu.step() == 1 && cpu.state().halted && cpu.state().pc == 0x106, "HALT entrée");
+        irq.request(2); // Requête non activée.
+        for (int i = 0; i < 3; ++i)
+            check(cpu.step() == 1 && cpu.state().halted && cpu.state().pc == 0x106, "HALT attente");
+        irq.request(1);
+        check(cpu.step() == (ime ? 5u : 1u) && !cpu.state().halted, "HALT réveil");
+        if (ime) {
+            check(cpu.state().pc == 0x40 && bus.peek(0xfffc) == 6 && bus.peek(0xfffd) == 1,
+                  "HALT réveil IRQ pile");
+            check(cpu.step() == 4 && cpu.state().pc == 0x106, "HALT RETI");
+            check(cpu.step() == 1 && cpu.state().b == 1, "HALT instruction après RETI");
+        } else {
+            check(cpu.state().pc == 0x107 && cpu.state().b == 1 && irq.pending() == 1,
+                  "HALT réveil sans acquittement");
+        }
+    }
+}
+
+void halt_bug_cases() {
+    constexpr std::array<std::uint8_t, 4> program{0x76, 0x06, 0x12, 0x00};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    irq.set_enable(1);
+    irq.request(1);
+    Bus bus(rom, irq);
+    Cpu cpu(bus, irq);
+    check(cpu.step() == 1 && cpu.state().halt_bug && !cpu.state().halted && cpu.state().pc == 0x101,
+          "HALT bug armé");
+    check(cpu.step() == 2 && !cpu.state().halt_bug && cpu.state().b == 6 && cpu.state().pc == 0x102,
+          "HALT bug seul fetch opcode sans incrément");
+    constexpr std::array<std::uint8_t, 6> rst{0x31, 0xfe, 0xff, 0x76, 0xc7, 0x00};
+    const auto rst_rom = rom_with(rst);
+    Bus rst_bus(rst_rom, irq);
+    Cpu rst_cpu(rst_bus, irq);
+    static_cast<void>(rst_cpu.step());
+    static_cast<void>(rst_cpu.step());
+    check(rst_cpu.step() == 4 && rst_cpu.state().pc == 0 &&
+          rst_bus.peek(0xfffc) == 4 && rst_bus.peek(0xfffd) == 1, "HALT bug RST retourne sur RST");
+
+    constexpr std::array<std::uint8_t, 6> ei_program{0x31, 0xfe, 0xff, 0xfb, 0x76, 0x00};
+    auto ei_rom = rom_with(ei_program);
+    ei_rom[0x40] = 0xd9;
+    Bus ei_bus(ei_rom, irq);
+    Cpu ei_cpu(ei_bus, irq);
+    static_cast<void>(ei_cpu.step());
+    static_cast<void>(ei_cpu.step());
+    check(ei_cpu.step() == 1 && ei_cpu.state().ime && ei_cpu.state().halt_bug, "EI HALT");
+    check(ei_cpu.step() == 5 && ei_cpu.state().pc == 0x40 && !ei_cpu.state().halt_bug &&
+          ei_bus.peek(0xfffc) == 4 && ei_bus.peek(0xfffd) == 1, "EI HALT retour sur HALT");
+    check(ei_cpu.step() == 4 && ei_cpu.state().pc == 0x104, "EI HALT RETI");
+    check(ei_cpu.step() == 1 && ei_cpu.state().halted, "EI HALT réexécuté");
+}
+
+void joypad_matrix() {
+    constexpr std::array<std::uint8_t, 0> program{};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    Bus bus(rom, irq);
+    check(bus.peek(0xff00) == 0xff, "JOYP aucune rangée");
+    bus.set_buttons(0x21); // droite et B.
+    check(bus.peek(0xff00) == 0xff && irq.flags() == 0xe0, "JOYP rangées non sélectionnées");
+    bus.write_mcycle(0xff00, 0x20);
+    check(bus.peek(0xff00) == 0xee && irq.flags() == 0xf0, "JOYP direction et IRQ");
+    irq.set_flags(0);
+    bus.write_mcycle(0xff00, 0x10);
+    check(bus.peek(0xff00) == 0xdd && irq.flags() == 0xf0, "JOYP actions et IRQ");
+    irq.set_flags(0);
+    bus.write_mcycle(0xff00, 0);
+    check(bus.peek(0xff00) == 0xcc && irq.flags() == 0xf0, "JOYP deux rangées");
+    irq.set_flags(0);
+    bus.set_buttons(0x21);
+    check(irq.flags() == 0xe0, "JOYP pas de nouvelle chute");
+    bus.set_buttons(0);
+    check(bus.peek(0xff00) == 0xcf && irq.flags() == 0xe0, "JOYP relâchement sans IRQ");
+}
+
+void stop_wake() {
+    constexpr std::array<std::uint8_t, 3> program{0x10, 0x00, 0x04};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    Bus bus(rom, irq);
+    Cpu cpu(bus, irq);
+    bus.write_mcycle(0xff00, 0x20);
+    bus.set_buttons(1);
+    bus.set_buttons(0); // Ne pas réveiller STOP avec un ancien appui.
+    irq.set_flags(0);
+    check(cpu.step() == 1 && cpu.state().stopped && cpu.state().pc == 0x102, "STOP entrée et padding");
+    const auto dots = bus.dots();
+    const auto cycles = bus.mcycles();
+    check(cpu.step() == 0 && cpu.state().stopped, "STOP attente");
+    bus.set_buttons(0x10); // Bouton A non sélectionné.
+    check(cpu.step() == 0 && cpu.state().stopped && bus.dots() == dots && bus.mcycles() == cycles,
+          "STOP pas de réveil par rangée non sélectionnée");
+    bus.set_buttons(0x11);
+    check(cpu.step() == 1 && !cpu.state().stopped && cpu.state().b == 1 &&
+          cpu.state().pc == 0x103 && irq.flags() == 0xf0, "STOP réveil sur ligne basse");
+}
+
+void stop_unsupported() {
+    constexpr std::array<std::uint8_t, 2> program{0x10, 0x00};
+    const auto rom = rom_with(program);
+    for (const bool pending_irq : {false, true}) {
+        InterruptController irq;
+        Bus bus(rom, irq);
+        Cpu cpu(bus, irq);
+        if (pending_irq) {
+            irq.set_enable(1);
+            irq.request(1);
+        } else {
+            bus.write_mcycle(0xff00, 0x20);
+            bus.set_buttons(1);
+        }
+        bool refused = false;
+        try {
+            static_cast<void>(cpu.step());
+        } catch (const std::runtime_error&) {
+            refused = true;
+        }
+        check(refused && !cpu.state().stopped && !bus.speed_switching(),
+              "STOP cas matériel non modélisé explicitement refusé");
+    }
+}
+
+void speed_switch() {
+    constexpr std::array<std::uint8_t, 6> program{0x10, 0x00, 0x00, 0x10, 0x00, 0x00};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    Bus bus(rom, irq);
+    Cpu cpu(bus, irq);
+    check(bus.peek(0xff4d) == 0x7e && !bus.double_speed(), "KEY1 initial");
+    bus.write_mcycle(0xff4d, 0x80);
+    check(bus.peek(0xff4d) == 0x7e, "KEY1 état vitesse lecture seule");
+    for (const bool was_double : {false, true}) {
+        bus.write_mcycle(0xff4d, 0xff);
+        check(bus.peek(0xff4d) == (was_double ? 0xff : 0x7f), "KEY1 armement");
+        const auto start = bus.dots();
+        check(cpu.step() == 1 && bus.speed_switching() && !cpu.state().stopped &&
+              bus.dots() - start == (was_double ? 2u : 4u), "STOP armé");
+        const auto pc = cpu.state().pc;
+        const auto dots = bus.dots();
+        const auto cycles = bus.mcycles();
+        for (int i = 0; i < 2049; ++i)
+            check(cpu.step() == 0 && bus.speed_switching() && cpu.state().pc == pc &&
+                  bus.double_speed() == was_double, "Pause de changement de vitesse");
+        check(cpu.step() == 0 && !bus.speed_switching() && bus.double_speed() != was_double,
+              "Fin de transition");
+        check(bus.dots() - dots == (was_double ? 4100u : 8200u) && bus.mcycles() == cycles,
+              "Pause horloge CPU arrêtée et dots écoulés");
+        check(bus.peek(0xff4d) == (was_double ? 0x7e : 0xfe), "KEY1 après transition");
+        const auto after = bus.dots();
+        check(cpu.step() == 1 && bus.dots() - after == (was_double ? 4u : 2u) &&
+              cpu.state().pc == pc + 1, "Reprise à nouvelle vitesse");
     }
 }
 
@@ -600,6 +767,12 @@ int main() {
     unconditional_flow();
     decimal_adjust();
     opcode_coverage();
+    halt_wake();
+    halt_bug_cases();
+    joypad_matrix();
+    stop_wake();
+    stop_unsupported();
+    speed_switch();
     unsupported_access();
-    std::cout << "CGB: programme, 33 M-cycles, IRQ, réexécution, matrices 8 bits et CB, 16 bits, pile, contrôle, DAA, couverture OK\n";
+    std::cout << "CGB: programme, 33 M-cycles, IRQ, réexécution, matrices 8 bits et CB, 16 bits, pile, contrôle, DAA, couverture, HALT, STOP, JOYP, KEY1 OK\n";
 }

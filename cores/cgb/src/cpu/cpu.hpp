@@ -13,6 +13,9 @@ struct CpuState {
     std::uint16_t pc{0x0100};
     bool ime{};
     bool ei_pending{};
+    bool halted{};
+    bool halt_bug{};
+    bool stopped{};
 
     bool operator==(const CpuState&) const = default;
 };
@@ -28,6 +31,7 @@ public:
     [[nodiscard]] std::uint64_t step();
 
 private:
+    [[nodiscard]] std::uint8_t fetch_opcode();
     [[nodiscard]] std::uint8_t fetch8();
     [[nodiscard]] std::uint16_t fetch16();
     [[nodiscard]] std::uint16_t hl() const noexcept;
@@ -45,6 +49,8 @@ private:
     void alu(unsigned operation, std::uint8_t value) noexcept;
     [[nodiscard]] std::uint8_t rotate_shift(unsigned operation, std::uint8_t value) noexcept;
     void execute(std::uint8_t opcode);
+    void halt() noexcept;
+    void stop();
     void execute_low(std::uint8_t opcode);
     void execute_high(std::uint8_t opcode);
     void execute_cb();

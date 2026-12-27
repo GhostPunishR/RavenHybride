@@ -2,10 +2,10 @@
 
 Le CPU SM83 de RavenHybride est un interpréteur en cours de développement. La première tranche exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
 
-- CPU : 242 instructions non préfixées ordinaires et préfixe CB (243 opcodes principaux acceptés), totalité des 256 opcodes CB. HALT et STOP restent à implémenter. Les onze opcodes invalides sont refusés explicitement plutôt que de simuler le verrouillage matériel.
-- Bus : ROM fixe, WRAM avec miroir et banques 0/1 fixes, HRAM, IE et IF. Les autres régions et écritures de cartouche sont explicitement refusées.
-- Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Vitesse normale uniquement.
-- Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. Les changements de requêtes pendant un accès, le HALT bug, STOP et la double vitesse ne sont pas encore modélisés.
+- CPU : les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés. HALT et STOP ordinaire sont implémentés. Les variantes atypiques de STOP et les onze opcodes invalides sont refusés explicitement plutôt que de simuler un comportement non validé.
+- Bus : ROM fixe, WRAM avec miroir et banques 0/1 fixes, HRAM, IE, IF, JOYP et KEY1. Les autres régions et écritures de cartouche sont explicitement refusées.
+- Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Le compteur de dots de base avance de quatre ou deux dots par M-cycle selon la vitesse.
+- Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. HALT avec IME actif/inactif, réveil et HALT bug (dont EI suivi de HALT) sont couverts. Les changements de requêtes pendant un accès restent à modéliser.
 - État : registres CPU et mémoire contrôlables. Deux instances indépendantes reproduisent le même état, la même mémoire observée et le même compte de M-cycles. Aucun format d'état instantané n'est encore créé.
 
 ## Provenance
@@ -49,4 +49,16 @@ Le décodage des deux blocs restants utilise les champs d'opcode pour LD/INC/DEC
 
 La couverture synthétique parcourt les 256 opcodes principaux, dont 243 acceptés, deux différés (HALT et STOP) et onze invalides. Elle ne constitue pas un test exhaustif de chaque état et chaque cycle. Les tests ciblés couvrent les paires 16 bits, les débordements SP signés, les transferts indirects, la pile (ordre des octets et masque POP AF), 32 formes conditionnelles prises/non prises, les huit RST, CALL/RET et JP, ainsi que 40000 scénarios DAA sur des opérandes BCD valides avec et sans retenue. Les états DAA arbitraires hors BCD valide et les interactions fines des interruptions avec les accès restent à vérifier.
 
-Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs, tests réussis ; ASan et UBSan réussis avec detect_leaks=0. La revue indépendante n'a relevé aucun défaut majeur. CI de cette tranche à confirmer. Prochaine étape : HALT, réveil, HALT bug, STOP et double vitesse, en coordination avec le bus et les horloges CGB.
+Vérification locale : GCC 14.2.0, C++26, avertissements stricts traités comme erreurs, tests réussis ; ASan et UBSan réussis avec detect_leaks=0. La revue indépendante n'a relevé aucun défaut majeur. La [CI 52099406402](https://github.com/GhostPunishR/RavenHybride/actions/runs/52099406402) confirme Linux, Windows et Android (compilation uniquement) ; macOS reste en attente au moment de ce relevé.
+
+## Veille, entrées et changement de vitesse (phase 2)
+
+HALT attend une requête activée par IE et IF ; le réveil ne déclenche un handler que si IME est actif. Le HALT bug supprime uniquement l'incrément du prochain fetch opcode, avec traitement spécifique du retour d'interruption pour EI suivi de HALT. STOP ordinaire ignore l'octet suivant et suspend l'horloge CPU jusqu'à une transition descendante d'une ligne de la matrice JOYP. Une requête déjà en attente ou une ligne JOYP déjà basse à l'entrée de STOP est explicitement refusée à ce stade. Le contrôleur d'entrée dans input/joypad.hpp modélise les deux rangées, la lecture active à zéro et la demande d'interruption sur front descendant.
+
+KEY1 (FF4D) expose la vitesse courante en lecture seule et l'armement via bit 0. STOP armé déclenche une pause de 2050 périodes de M-cycle à la vitesse de départ, soit 8200 dots depuis la vitesse normale ou 4100 depuis la double vitesse. La transition efface l'armement et inverse la vitesse à la fin de la pause. Cpu::step() retourne le nombre de M-cycles CPU réellement écoulés : zéro pendant chaque étape de transition, alors que Bus::dots() avance ; zéro sans avance de dots pendant STOP en veille normale. Une future boucle de machine doit utiliser les dots pour observer la progression périphérique et injecter les entrées pendant STOP, sans attendre uniquement un retour CPU non nul.
+
+Provenance : les mécanismes de HALT/STOP et de transition ont été examinés dans [cpu.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/cpu/cpu.hpp), [speed_controller.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/speed/speed_controller.hpp) et [joypad.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/input/joypad.hpp), puis adaptés à l'architecture actuelle. Références publiques : [HALT](https://gbdev.io/pandocs/halt.html), [KEY1/SPD](https://gbdev.io/pandocs/CGB_Registers.html), [JOYP](https://gbdev.io/pandocs/Joypad_Input.html) et [STOP](https://gbdev.io/pandocs/Reducing_Power_Consumption.html).
+
+Tests locaux : 245 opcodes principaux acceptés dans les scénarios retenus, onze invalides refusés, HALT avec et sans IME, IRQ masquée, HALT bug sur immédiat et RST, EI/HALT/RETI, sélection des rangées JOYP, réveil STOP, refus des variantes non modélisées et deux transitions KEY1 de 2050 périodes. Les tests précédents, avertissements stricts GCC 14.2.0 et ASan/UBSan (detect_leaks=0) passent. La CI de cette tranche reste à confirmer.
+
+Limites : DIV et le timer ne sont pas encore présents ; le reset de DIV lors de STOP et les interactions précises de DIV, PPU, APU, DMA et IRQ pendant une transition restent à intégrer. Le comportement des interruptions pendant la pause est limité à la prochaine frontière d'instruction et demande validation matérielle. Aucun test sur ROM externe ni matériel réel à ce stade.
