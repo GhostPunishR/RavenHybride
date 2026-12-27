@@ -157,14 +157,68 @@ void sweep_and_length() {
     check(length.read(0xff26) == 0xf0, "Recharge courte 63 tops");
 }
 
-void prepare_length(Bus& bus) {
-    bus.write_mcycle(0xff26, 0x80);
-    bus.write_mcycle(0xff11, 0x3f);
-    bus.write_mcycle(0xff12, 0xf0);
-    bus.write_mcycle(0xff14, 0xc0);
+void two_pulses() {
+    Apu apu;
+    check(apu.read(0xff15) == 0xff && apu.read(0xff16) == 0x3f &&
+          apu.read(0xff17) == 0 && apu.read(0xff18) == 0xff &&
+          apu.read(0xff19) == 0xbf, "Masques CH2 hors tension");
+    write(apu, 0xff17, 0x31);
+    check(apu.read(0xff17) == 0, "CH2 ignoré hors tension");
+    apu = tone(0xa0);
+    write(apu, 0xff15, 0x77);
+    check(apu.read(0xff15) == 0xff && apu.read(0xff10) == 0x80, "FF15 sans sweep");
+    write(apu, 0xff16, 0xc0);
+    write(apu, 0xff18, 0xfe);
+    write(apu, 0xff19, 0x87);
+    check(apu.read(0xff26) == 0xf1, "Trigger CH2 interdit DAC éteint");
+    write(apu, 0xff17, 0x31);
+    write(apu, 0xff19, 0x87);
+    check(apu.read(0xff26) == 0xf3 && apu.read(0xff16) == 0xff &&
+          apu.read(0xff17) == 0x31 && apu.read(0xff18) == 0xff &&
+          apu.read(0xff19) == 0xbf, "Registres et statut CH2");
+    apu.tick(12);
+    check(apu.read(0xff76) == 0x0a, "CH1 démarre avant CH2");
+    apu.tick(4);
+    check(apu.read(0xff76) == 0x3a, "PCM12 combine deux sorties indépendantes");
+    for (unsigned i = 0; i < 8; ++i) apu.clock_divider_falling_edge();
+    check(apu.read(0xff76) == 0x2a, "Enveloppe CH2 seule diminue");
+    write(apu, 0xff76, 0);
+    check(apu.read(0xff76) == 0x2a, "PCM12 reste en lecture seule");
+
+    write(apu, 0xff10, 0x11);
+    write(apu, 0xff14, 0x87);
+    check(apu.read(0xff26) == 0xf2 && apu.read(0xff76) == 0x20, "Sweep coupe uniquement CH1");
+    write(apu, 0xff10, 0);
+    write(apu, 0xff14, 0x87);
+    check(apu.read(0xff26) == 0xf3, "Restaurer CH1 sans retrigger CH2");
+    write(apu, 0xff17, 0);
+    check(apu.read(0xff26) == 0xf1 && (apu.read(0xff76) & 0xf0u) == 0, "DAC CH2 seul coupé");
+    write(apu, 0xff17, 0xf0);
+    write(apu, 0xff16, 0xff);
+    write(apu, 0xff19, 0xc7);
+    check(apu.read(0xff26) == 0xf3 && apu.read(0xff19) == 0xff, "Longueur CH2 activée");
+    apu.clock_divider_falling_edge();
+    check(apu.read(0xff26) == 0xf1, "Expiration longueur CH2 indépendante");
+    write(apu, 0xff19, 0x87);
+    write(apu, 0xff26, 0x80);
+    check(apu.read(0xff26) == 0xf3, "Réécriture NR52 ne coupe aucun canal");
+    write(apu, 0xff26, 0);
+    check(apu.read(0xff26) == 0x70 && apu.read(0xff76) == 0 &&
+          apu.read(0xff16) == 0x3f && apu.read(0xff17) == 0 && apu.read(0xff19) == 0xbf,
+          "Extinction réinitialise les deux générateurs");
+    write(apu, 0xff26, 0x80);
+    write(apu, 0xff19, 0x87);
+    check(apu.read(0xff26) == 0xf0, "DAC CH2 reste éteint après rallumage");
 }
 
-void bus_clock(bool doubled) {
+void prepare_length(Bus& bus, bool second = false) {
+    bus.write_mcycle(0xff26, 0x80);
+    bus.write_mcycle(second ? 0xff16 : 0xff11, 0x3f);
+    bus.write_mcycle(second ? 0xff17 : 0xff12, 0xf0);
+    bus.write_mcycle(second ? 0xff19 : 0xff14, 0xc0);
+}
+
+void bus_clock(bool doubled, bool second) {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
     Bus bus(rom, irq);
@@ -175,21 +229,21 @@ void bus_clock(bool doubled) {
     }
     bus.write_mcycle(0xff04, 0);
     const auto start = bus.dots();
-    prepare_length(bus);
+    prepare_length(bus, second);
     const unsigned step = doubled ? 2u : 4u;
     while (bus.dots() - start < 8192u - step) bus.idle_halted_mcycle();
-    check(bus.peek(0xff26) == 0xf1, "Avant le front DIV-APU");
+    check(bus.peek(0xff26) == (second ? 0xf2 : 0xf1), "Avant le front DIV-APU");
     bus.idle_halted_mcycle();
     check(bus.peek(0xff26) == 0xf0 && bus.dots() - start == 8192, "Front à 512 Hz en HALT");
     bus.write_mcycle(0xff26, 0);
     bus.write_mcycle(0xff04, 0);
-    prepare_length(bus);
+    prepare_length(bus, second);
     while ((bus.peek(0xff04) & (doubled ? 0x20u : 0x10u)) == 0) bus.idle_mcycle();
     bus.write_mcycle(0xff04, 0);
     check(bus.peek(0xff26) == 0xf0, "Reset DIV déclenche la longueur");
 }
 
-void bus_pcm_speed() {
+void bus_pcm_speed(bool second) {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController normal_irq, double_irq;
     Bus normal(rom, normal_irq), doubled(rom, double_irq);
@@ -198,10 +252,10 @@ void bus_pcm_speed() {
     while (doubled.speed_switching()) doubled.advance_speed_switch();
     for (auto* bus : {&normal, &doubled}) {
         bus->write_mcycle(0xff26, 0x80);
-        bus->write_mcycle(0xff11, 0xc0);
-        bus->write_mcycle(0xff12, 0xa0);
-        bus->write_mcycle(0xff13, 0xff);
-        bus->write_mcycle(0xff14, 0x87);
+        bus->write_mcycle(second ? 0xff16 : 0xff11, 0xc0);
+        bus->write_mcycle(second ? 0xff17 : 0xff12, 0xa0);
+        bus->write_mcycle(second ? 0xff18 : 0xff13, 0xff);
+        bus->write_mcycle(second ? 0xff19 : 0xff14, 0x87);
     }
     unsigned high = 0;
     for (unsigned i = 0; i < 10; ++i) {
@@ -210,7 +264,7 @@ void bus_pcm_speed() {
         doubled.idle_mcycle();
         const auto pcm = normal.peek(0xff76);
         check(pcm == doubled.peek(0xff76), "PCM12 indépendant de la vitesse CPU");
-        if (pcm == 10) ++high;
+        if (pcm == (second ? 0xa0 : 0x0a)) ++high;
         if (i < 2) check(pcm == 0, "Délai initial PCM via bus");
     }
     check(high == 6, "Le bus avance réellement les huit pas du canal");
@@ -234,9 +288,12 @@ int main() {
     pulse_and_envelope();
     period_and_retrigger();
     sweep_and_length();
-    bus_clock(false);
-    bus_clock(true);
-    bus_pcm_speed();
+    two_pulses();
+    for (const bool second : {false, true}) {
+        bus_clock(false, second);
+        bus_clock(true, second);
+        bus_pcm_speed(second);
+    }
     power_on_high_divider();
-    std::cout << "CGB: NR52, Pulse 1, PCM12, longueur, enveloppe, sweep et DIV-APU OK\n";
+    std::cout << "CGB: NR52, Pulse 1/2, PCM12, longueur, enveloppe, sweep et DIV-APU OK\n";
 }

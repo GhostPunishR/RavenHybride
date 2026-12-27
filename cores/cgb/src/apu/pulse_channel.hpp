@@ -4,11 +4,14 @@
 
 namespace ravenhybride::cgb {
 
-// CH1 natif CGB : générateur numérique, sans mélange ni DAC analogique.
+// Générateur carré commun à CH1 et CH2 natifs CGB ; le sweep appartient à CH1.
 class PulseChannel {
 public:
-    [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
-    void write(std::uint16_t address, std::uint8_t value, unsigned next_step) noexcept;
+    enum class Register : unsigned { sweep, duty, envelope, period_low, control };
+    explicit PulseChannel(bool has_sweep) noexcept : has_sweep_(has_sweep) {}
+
+    [[nodiscard]] std::uint8_t read(Register reg) const noexcept;
+    void write(Register reg, std::uint8_t value, unsigned next_step) noexcept;
     void tick(unsigned dots) noexcept;
     void clock_length() noexcept;
     void clock_sweep() noexcept;
@@ -27,7 +30,7 @@ private:
     unsigned timer_{8192}, position_{}, sample_duty_{};
     unsigned envelope_timer_{}, sweep_timer_{}, shadow_{};
     bool active_{}, length_enabled_{}, sweep_enabled_{}, negate_used_{};
-    bool first_sample_{true};
+    bool first_sample_{true}, has_sweep_;
 };
 
 } // namespace ravenhybride::cgb

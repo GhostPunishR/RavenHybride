@@ -2,14 +2,23 @@
 
 namespace ravenhybride::cgb {
 
+namespace {
+constexpr auto pulse_register(std::uint16_t address, std::uint16_t base) noexcept {
+    return static_cast<PulseChannel::Register>(address - base);
+}
+} // namespace
+
 std::uint8_t Apu::read(std::uint16_t address) const noexcept {
+    if (address >= 0xff10 && address <= 0xff14) return pulse1_.read(pulse_register(address, 0xff10));
+    if (address >= 0xff16 && address <= 0xff19) return pulse2_.read(pulse_register(address, 0xff15));
     switch (address) {
     case 0xff24: return nr50_;
     case 0xff25: return nr51_;
     case 0xff26: return static_cast<std::uint8_t>(0x70u | (powered_ ? 0x80u : 0u) |
-                                                (pulse_.active() ? 1u : 0u));
-    case 0xff76: return pulse_.output();
-    default: return pulse_.read(address);
+                                                (pulse1_.active() ? 1u : 0u) |
+                                                (pulse2_.active() ? 2u : 0u));
+    case 0xff76: return static_cast<std::uint8_t>(pulse1_.output() | (pulse2_.output() << 4u));
+    default: return 0xff; // FF15 est inutilisé.
     }
 }
 
@@ -24,12 +33,25 @@ void Apu::write(std::uint16_t address, std::uint8_t value, bool divider_high) no
         return;
     }
     if (!powered_) return;
+    if (address >= 0xff10 && address <= 0xff14) {
+        pulse1_.write(pulse_register(address, 0xff10), value, next_step_);
+        return;
+    }
+    if (address >= 0xff16 && address <= 0xff19) {
+        pulse2_.write(pulse_register(address, 0xff15), value, next_step_);
+        return;
+    }
     switch (address) {
     case 0xff24: nr50_ = value; break;
     case 0xff25: nr51_ = value; break;
-    case 0xff76: break; // PCM12 en lecture seule.
-    default: pulse_.write(address, value, next_step_); break;
+    default: break; // FF15 inutilisé, PCM12 en lecture seule.
     }
+}
+
+void Apu::tick(unsigned dots) noexcept {
+    if (!powered_) return;
+    pulse1_.tick(dots);
+    pulse2_.tick(dots);
 }
 
 void Apu::clock_divider_falling_edge() noexcept {
@@ -38,9 +60,15 @@ void Apu::clock_divider_falling_edge() noexcept {
         skip_edge_ = false;
         return;
     }
-    if ((next_step_ & 1u) == 0) pulse_.clock_length();
-    if (next_step_ == 2 || next_step_ == 6) pulse_.clock_sweep();
-    if (next_step_ == 7) pulse_.clock_envelope();
+    if ((next_step_ & 1u) == 0) {
+        pulse1_.clock_length();
+        pulse2_.clock_length();
+    }
+    if (next_step_ == 2 || next_step_ == 6) pulse1_.clock_sweep();
+    if (next_step_ == 7) {
+        pulse1_.clock_envelope();
+        pulse2_.clock_envelope();
+    }
     next_step_ = (next_step_ + 1u) & 7u;
 }
 

@@ -8,35 +8,36 @@ namespace {
 constexpr unsigned timer_pace(unsigned pace) noexcept { return pace == 0 ? 8u : pace; }
 }
 
-std::uint8_t PulseChannel::read(std::uint16_t address) const noexcept {
-    switch (address) {
-    case 0xff10: return static_cast<std::uint8_t>(0x80u | sweep_);
-    case 0xff11: return static_cast<std::uint8_t>(0x3fu | (duty_ << 6u));
-    case 0xff12: return envelope_;
-    case 0xff13: return 0xff;
-    case 0xff14: return static_cast<std::uint8_t>(0xbfu | (length_enabled_ ? 0x40u : 0u));
+std::uint8_t PulseChannel::read(Register reg) const noexcept {
+    switch (reg) {
+    case Register::sweep: return has_sweep_ ? static_cast<std::uint8_t>(0x80u | sweep_) : 0xff;
+    case Register::duty: return static_cast<std::uint8_t>(0x3fu | (duty_ << 6u));
+    case Register::envelope: return envelope_;
+    case Register::period_low: return 0xff;
+    case Register::control: return static_cast<std::uint8_t>(0xbfu | (length_enabled_ ? 0x40u : 0u));
     default: return 0xff;
     }
 }
 
-void PulseChannel::write(std::uint16_t address, std::uint8_t value, unsigned next_step) noexcept {
-    switch (address) {
-    case 0xff10:
+void PulseChannel::write(Register reg, std::uint8_t value, unsigned next_step) noexcept {
+    switch (reg) {
+    case Register::sweep:
+        if (!has_sweep_) break;
         if (negate_used_ && (sweep_ & 8u) != 0 && (value & 8u) == 0) active_ = false;
         sweep_ = value & 0x7fu;
         break;
-    case 0xff11:
+    case Register::duty:
         duty_ = static_cast<std::uint8_t>(value >> 6u);
         length_ = 64u - (value & 0x3fu);
         break;
-    case 0xff12:
+    case Register::envelope:
         envelope_ = value;
         if (!dac_enabled()) active_ = false;
         break;
-    case 0xff13:
+    case Register::period_low:
         frequency_ = (frequency_ & 0x700u) | value;
         break;
-    case 0xff14: {
+    case Register::control: {
         frequency_ = (frequency_ & 0xffu) | ((value & 7u) << 8u);
         const bool enable_length = (value & 0x40u) != 0;
         // Révision CGB tardive : activation entre deux tops de longueur.
@@ -58,6 +59,7 @@ void PulseChannel::trigger(unsigned next_step) noexcept {
     timer_ = (period() + (playing ? 4u : 8u)) | (timer_ & 3u);
     volume_ = envelope_ >> 4u;
     envelope_timer_ = timer_pace(envelope_ & 7u) + (next_step == 7 ? 1u : 0u);
+    if (!has_sweep_) return;
     shadow_ = frequency_;
     sweep_timer_ = timer_pace(sweep_ >> 4u);
     sweep_enabled_ = (sweep_ & 0x77u) != 0;
@@ -110,7 +112,7 @@ unsigned PulseChannel::sweep_frequency() noexcept {
 }
 
 void PulseChannel::clock_sweep() noexcept {
-    if (!sweep_enabled_ || --sweep_timer_ != 0) return;
+    if (!has_sweep_ || !sweep_enabled_ || --sweep_timer_ != 0) return;
     const unsigned pace = sweep_ >> 4u;
     sweep_timer_ = timer_pace(pace);
     if (pace == 0) return;
