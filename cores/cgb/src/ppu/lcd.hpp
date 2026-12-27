@@ -6,7 +6,7 @@
 
 namespace ravenhybride::cgb {
 
-// Balayage de référence avec durée de mode 3 calculée avant le rendu, sans FIFO.
+// Balayage de référence avec fin du mode 3 lorsque le dernier pixel est produit.
 class Lcd {
 public:
     enum class Mode : std::uint8_t { hblank, vblank, oam, drawing };
@@ -18,10 +18,9 @@ public:
         if (!enabled()) return Mode::hblank;
         if (line_ >= 144) return Mode::vblank;
         if (dot_ < 80) return Mode::oam;
-        return dot_ < drawing_end_ ? Mode::drawing : Mode::hblank;
+        return drawing_done_ ? Mode::hblank : Mode::drawing;
     }
     [[nodiscard]] unsigned dot() const noexcept { return dot_; }
-    void set_drawing_length(unsigned dots) noexcept { drawing_end_ = 80 + dots; }
     [[nodiscard]] std::uint8_t ly() const noexcept {
         return line_ == 153 && dot_ >= 4 ? 0 : line_;
     }
@@ -37,6 +36,7 @@ public:
         if (was_enabled != enabled()) {
             dot_ = 0;
             line_ = 0;
+            drawing_done_ = false;
         }
         update_stat();
     }
@@ -50,16 +50,19 @@ public:
     }
 
     // Le HBlank peut commencer à un dot impair, indépendamment du M-cycle CPU.
-    [[nodiscard]] bool tick_dot() noexcept {
+    [[nodiscard]] bool tick_dot(bool drawing_complete) noexcept {
         if (!enabled()) return false;
+        const bool hblank = mode() == Mode::drawing && drawing_complete;
+        if (hblank) drawing_done_ = true;
         ++dot_;
         if (dot_ == 456) {
             dot_ = 0;
+            drawing_done_ = false;
             if (++line_ == 154) line_ = 0;
             if (line_ == 144) interrupts_.request(1);
         }
         update_stat();
-        return line_ < 144 && dot_ == drawing_end_;
+        return hblank;
     }
 
     [[nodiscard]] bool blocks(std::uint16_t address) const noexcept {
@@ -83,7 +86,7 @@ private:
 
     InterruptController& interrupts_;
     unsigned dot_{};
-    unsigned drawing_end_{252};
+    bool drawing_done_{};
     std::uint8_t line_{};
     std::uint8_t control_{};
     std::uint8_t selects_{};

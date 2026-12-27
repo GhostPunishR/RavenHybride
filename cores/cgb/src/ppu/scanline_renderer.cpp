@@ -48,7 +48,7 @@ void ScanlineRenderer::finish_frame() noexcept {
 }
 
 namespace {
-// Le décodage 2bpp et le miroir horizontal sont communs aux deux couches.
+// Décodage OBJ direct, en attendant le fetcher et la FIFO des objets.
 unsigned color_index(const ScanlineRenderer::Vram& vram, unsigned offset,
     unsigned attributes, unsigned x) noexcept {
     const unsigned bank = (attributes >> 3) & 1u;
@@ -58,17 +58,6 @@ unsigned color_index(const ScanlineRenderer::Vram& vram, unsigned offset,
     return ((low >> bit) & 1u) | (((high >> bit) & 1u) << 1);
 }
 } // namespace
-
-ScanlineRenderer::LayerPixel ScanlineRenderer::background_pixel(unsigned x, unsigned y,
-    unsigned map, bool unsigned_tiles, const Vram& vram) noexcept {
-    const unsigned entry = map + ((y & 0xffu) / 8) * 32 + ((x & 0xffu) / 8);
-    const unsigned tile = vram[0][entry];
-    const unsigned attributes = vram[1][entry];
-    const unsigned row = (y & 7u) ^ ((attributes & 0x40) != 0 ? 7u : 0u);
-    const unsigned base = !unsigned_tiles && tile < 128 ? 0x1000u : 0u;
-    const unsigned offset = base + tile * 16 + row * 2;
-    return {color_index(vram, offset, attributes, x), attributes};
-}
 
 void ScanlineRenderer::scan_object(unsigned entry, unsigned line, std::uint8_t control, const Oam& oam) noexcept {
     if (entry >= 40 || object_count_ == objects_.size()) return;
@@ -87,36 +76,61 @@ bool ScanlineRenderer::window_visible(std::uint8_t control) const noexcept {
     return (control & 0x20) != 0 && window_y_match_ && wx_ <= 166;
 }
 
-unsigned ScanlineRenderer::drawing_length(std::uint8_t control) const noexcept {
-    const bool window = window_visible(control);
-    const unsigned fine_scroll = scx_ & 7u;
-    unsigned length = 172 + fine_scroll + (window ? 6u : 0u);
-    if (window && wx_ == 0 && fine_scroll != 0) --length;
-    // En CGB, masquer les OBJ (LCDC.1) ne supprime pas leurs fetchs.
-
+void ScanlineRenderer::schedule_object_stalls(bool window) noexcept {
+    object_stalls_.fill(0);
     // Les fetchs suivent X, mais l'ordre OAM de composition reste inchangé.
     std::array<unsigned, 10> xs{};
-    xs.fill(255); // Les entrées non sélectionnées sont hors écran.
+    xs.fill(255);
     for (unsigned i = 0; i < object_count_; ++i) xs[i] = objects_[i].x;
     std::ranges::sort(xs);
     unsigned previous_tile = 0xffff;
     bool previous_window = false;
     for (const unsigned x : xs) {
-        if (x == 0) { length += 11; continue; }
+        if (x == 0) { object_stalls_[0] += 11; continue; }
         if (x >= 168) continue;
         const bool in_window = window && x > wx_;
-        // Ajouter 8 garde les coordonnées des tuiles BG négatives représentables.
         const unsigned coordinate = in_window ? x - wx_ + 7 : x + scx_;
         const unsigned tile = coordinate / 8;
         const unsigned within = coordinate & 7u;
-        length += 6;
+        unsigned penalty = 6;
         if (tile != previous_tile || in_window != previous_window) {
-            if (within < 5) length += 5 - within;
+            if (within < 5) penalty += 5 - within;
             previous_tile = tile;
             previous_window = in_window;
         }
+        object_stalls_[x < 8 ? 0 : x - 8] += penalty;
     }
-    return length;
+}
+
+void ScanlineRenderer::start_window() noexcept {
+    window_active_ = true;
+    fetcher_.reset();
+    window_clip_ = wx_ < 7 ? 7u - wx_ : 0u;
+}
+
+void ScanlineRenderer::start_drawing(std::uint8_t control) noexcept {
+    x_ = 0;
+    warmup_ = 12;
+    fine_discard_ = scx_ & 7u;
+    window_clip_ = 0;
+    window_active_ = false;
+    fetcher_.reset();
+    const bool window = window_visible(control);
+    schedule_object_stalls(window);
+    if (window && wx_ <= 7) {
+        start_window();
+        warmup_ += 6 + fine_discard_;
+        if (wx_ == 0 && fine_discard_ != 0) --warmup_;
+        fine_discard_ = 0;
+    }
+}
+
+void ScanlineRenderer::fetch_bg(unsigned line, std::uint8_t control, const Vram& vram) noexcept {
+    const unsigned map_bit = window_active_ ? 0x40u : 8u;
+    const unsigned map = (control & map_bit) != 0 ? 0x1c00u : 0x1800u;
+    const unsigned x = fetcher_.tile_number() * 8 + (window_active_ ? 0u : scx_ & 0xf8u);
+    const unsigned y = window_active_ ? window_line_ : line + scy_;
+    fetcher_.tick(vram, map, x, y, (control & 0x10) != 0);
 }
 
 ScanlineRenderer::LayerPixel ScanlineRenderer::object_pixel(unsigned x, const Vram& vram) const noexcept {
@@ -130,28 +144,35 @@ ScanlineRenderer::LayerPixel ScanlineRenderer::object_pixel(unsigned x, const Vr
     return {};
 }
 
-void ScanlineRenderer::render_line(unsigned line, std::uint8_t control, const Vram& vram,
+bool ScanlineRenderer::tick_pixel(unsigned line, std::uint8_t control, const Vram& vram,
     const PaletteRam& bg, const PaletteRam& obj) noexcept {
-    if (line >= height) return;
-    const unsigned bg_map = (control & 8) != 0 ? 0x1c00u : 0x1800u;
-    const unsigned window_map = (control & 0x40) != 0 ? 0x1c00u : 0x1800u;
-    const bool unsigned_tiles = (control & 0x10) != 0;
-    const bool show_window = window_visible(control);
-    const bool objects_enabled = (control & 2) != 0;
-    for (unsigned x = 0; x < width; ++x) {
-        const bool window_pixel = show_window && x + 7 >= wx_;
-        const auto background = window_pixel
-            ? background_pixel(x + 7 - wx_, window_line_, window_map, unsigned_tiles, vram)
-            : background_pixel(x + scx_, line + scy_, bg_map, unsigned_tiles, vram);
-        const auto object = objects_enabled ? object_pixel(x, vram) : LayerPixel{};
-        // Le choix OBJ/OBJ précède le masquage par BG, même si l'OBJ choisi est caché.
-        const bool bg_wins = (control & 1) != 0 && background.index != 0 &&
-            ((background.attributes | object.attributes) & 0x80) != 0;
-        pixels_[line * width + x] = object.index != 0 && !bg_wins
-            ? obj.color(object.attributes & 7u, object.index)
-            : bg.color(background.attributes & 7u, background.index);
+    if (line >= height || x_ >= width) return false;
+    if (warmup_ == 0 && fine_discard_ == 0 && !window_active_ && window_visible(control) && x_ + 7 >= wx_) {
+        start_window();
+        warmup_ = 6;
     }
-    if (show_window) ++window_line_;
+    if (warmup_ == 0 && fine_discard_ == 0 && object_stalls_[x_] != 0) {
+        --object_stalls_[x_];
+        return false;
+    }
+    fetch_bg(line, control, vram);
+    while (window_clip_ != 0 && !fetcher_.empty()) {
+        static_cast<void>(fetcher_.pop());
+        --window_clip_;
+    }
+    if (warmup_ != 0) { --warmup_; return false; }
+    if (fetcher_.empty()) return false;
+    const auto background = fetcher_.pop();
+    if (fine_discard_ != 0) { --fine_discard_; return false; }
+    const auto object = (control & 2) != 0 ? object_pixel(x_, vram) : LayerPixel{};
+    const bool bg_wins = (control & 1) != 0 && background.index != 0 &&
+        ((background.attributes | object.attributes) & 0x80) != 0;
+    pixels_[line * width + x_] = object.index != 0 && !bg_wins
+        ? obj.color(object.attributes & 7u, object.index)
+        : bg.color(background.attributes & 7u, background.index);
+    if (++x_ != width) return false;
+    if (window_active_) ++window_line_;
+    return true;
 }
 
 } // namespace ravenhybride::cgb

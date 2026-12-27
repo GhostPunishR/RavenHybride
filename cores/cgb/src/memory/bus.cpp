@@ -61,15 +61,14 @@ void Bus::tick_video(unsigned dots, bool halted) {
         const auto previous_mode = lcd_.mode();
         if (previous_mode == Lcd::Mode::oam && (lcd_.dot() & 1u) != 0) {
             renderer_.scan_object(lcd_.dot() / 2, lcd_.ly(), lcd_.control(), oam_);
-            if (lcd_.dot() == 79) lcd_.set_drawing_length(renderer_.drawing_length(lcd_.control()));
         }
-        if (lcd_.tick_dot()) {
-            renderer_.render_line(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_);
-            vram_dma_.notify_hblank();
-        }
+        const bool drawing_complete = previous_mode == Lcd::Mode::drawing &&
+            renderer_.tick_pixel(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_);
+        if (lcd_.tick_dot(drawing_complete)) vram_dma_.notify_hblank();
         const auto mode = lcd_.mode();
         if (mode != previous_mode) {
             if (mode == Lcd::Mode::oam) renderer_.start_line(lcd_.ly());
+            if (mode == Lcd::Mode::drawing) renderer_.start_drawing(lcd_.control());
             if (mode == Lcd::Mode::vblank) renderer_.finish_frame();
         }
     }

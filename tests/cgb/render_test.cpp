@@ -63,7 +63,7 @@ void tile_attributes() {
     bus.write_mcycle(0x9802, 0x80); // Priorité BG ignorée sans objets.
     bus.write_mcycle(0xff40, 0x90); // Bit 0 à zéro : BG reste visible en CGB.
     tick(bus, 248);
-    check(pixel(bus, 0, 0) == 0x7fff && bus.frames() == 0, "Pas de rendu avant HBlank");
+    check(pixel(bus, 0, 0) == 0x001f && pixel(bus, 159, 0) == 0x7fff && bus.frames() == 0, "Rendu progressif avant HBlank");
     tick(bus, 4);
     check(pixel(bus, 0, 0) == 0x001f && pixel(bus, 1, 0) == 0x03e0 &&
           pixel(bus, 2, 0) == 0x7c00 && pixel(bus, 3, 0) == 0x7fff, "Décodage des deux plans et RGB555");

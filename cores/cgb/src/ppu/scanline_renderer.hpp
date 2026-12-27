@@ -1,19 +1,20 @@
 #pragma once
 
 #include "ppu/palette_ram.hpp"
+#include "ppu/bg_fetcher.hpp"
 
 #include <array>
 #include <cstdint>
 
 namespace ravenhybride::cgb {
 
-// Rendu logiciel CGB par ligne, sans timing de FIFO pour cette tranche.
+// Rendu CGB progressif avec FIFO BG et composition OBJ de référence.
 class ScanlineRenderer {
 public:
     static constexpr unsigned width = 160;
     static constexpr unsigned height = 144;
     using Framebuffer = std::array<std::uint16_t, width * height>;
-    using Vram = std::array<std::array<std::uint8_t, 0x2000>, 2>;
+    using Vram = BgFetcher::Vram;
     using Oam = std::array<std::uint8_t, 160>;
 
     ScanlineRenderer() noexcept { pixels_.fill(0x7fff); }
@@ -26,23 +27,21 @@ public:
     void control_changed(std::uint8_t previous, std::uint8_t next) noexcept;
     void start_line(unsigned line) noexcept;
     void scan_object(unsigned entry, unsigned line, std::uint8_t control, const Oam& oam) noexcept;
-    [[nodiscard]] unsigned drawing_length(std::uint8_t control) const noexcept;
-    void render_line(unsigned line, std::uint8_t control, const Vram& vram,
-                     const PaletteRam& bg, const PaletteRam& obj) noexcept;
+    void start_drawing(std::uint8_t control) noexcept;
+    [[nodiscard]] bool tick_pixel(unsigned line, std::uint8_t control, const Vram& vram,
+                                  const PaletteRam& bg, const PaletteRam& obj) noexcept;
     void finish_frame() noexcept;
 
 private:
-    struct LayerPixel {
-        unsigned index{};
-        unsigned attributes{};
-    };
+    using LayerPixel = BgFetcher::Pixel;
     struct ObjectRow {
         unsigned x{};
         unsigned offset{};
         unsigned attributes{};
     };
-    [[nodiscard]] static LayerPixel background_pixel(unsigned x, unsigned y, unsigned map,
-        bool unsigned_tiles, const Vram& vram) noexcept;
+    void schedule_object_stalls(bool window) noexcept;
+    void start_window() noexcept;
+    void fetch_bg(unsigned line, std::uint8_t control, const Vram& vram) noexcept;
     [[nodiscard]] LayerPixel object_pixel(unsigned x, const Vram& vram) const noexcept;
     [[nodiscard]] bool window_visible(std::uint8_t control) const noexcept;
     void reset_window() noexcept;
@@ -50,6 +49,10 @@ private:
     Framebuffer pixels_{};
     std::array<ObjectRow, 10> objects_{};
     unsigned object_count_{};
+    BgFetcher fetcher_;
+    std::array<unsigned, width> object_stalls_{};
+    unsigned x_{}, warmup_{}, fine_discard_{}, window_clip_{};
+    bool window_active_{};
     std::uint64_t frames_{};
     unsigned window_line_{};
     std::uint8_t scy_{}, scx_{}, wy_{}, wx_{};
