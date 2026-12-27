@@ -95,14 +95,18 @@ void Apu::power_down() noexcept {
 }
 
 void Apu::tick(unsigned dots) noexcept {
-    if (!powered_) return;
+    if (!powered_) {
+        sampler_.advance({}, dots);
+        return;
+    }
     // Déconnexion de tous les DAC : conserver la charge des condensateurs.
     if (!any_dac_enabled() || (nr51_ == 0 && filter_.zero_charge())) {
+        sampler_.advance({}, dots);
         tick_generators(dots);
         return;
     }
     for (unsigned dot = 0; dot < dots; ++dot) {
-        filter_.tick(audio_level());
+        sampler_.advance(filter_.tick(audio_level()), 1);
         tick_generators(1);
     }
 }

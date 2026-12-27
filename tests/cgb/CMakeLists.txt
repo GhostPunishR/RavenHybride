@@ -65,3 +65,7 @@ add_test(NAME cgb_mixer COMMAND cgb_mixer_test)
 add_executable(cgb_hpf_test hpf_test.cpp)
 target_link_libraries(cgb_hpf_test PRIVATE raven_cgb)
 add_test(NAME cgb_hpf COMMAND cgb_hpf_test)
+
+add_executable(cgb_sampler_test sampler_test.cpp)
+target_link_libraries(cgb_sampler_test PRIVATE raven_cgb)
+add_test(NAME cgb_sampler COMMAND cgb_sampler_test)

@@ -50,6 +50,12 @@ public:
     [[nodiscard]] StereoLevel audio_level() const noexcept { return apu_.audio_level(); }
     [[nodiscard]] FilteredStereoLevel filtered_audio_level() const noexcept { return apu_.filtered_audio_level(); }
 
+    static constexpr auto audio_sample_rate = Apu::audio_sample_rate;
+    [[nodiscard]] std::size_t read_audio_samples(std::span<FilteredStereoLevel> output) noexcept {
+        return apu_.read_audio_samples(output);
+    }
+    [[nodiscard]] std::uint64_t dropped_audio_samples() const noexcept { return apu_.dropped_audio_samples(); }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

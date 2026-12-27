@@ -20,10 +20,11 @@ public:
     }
 
     // Un dot CGB : facteur de décroissance 0,998943 (Pan Docs), quantifié en Q24.
-    void tick(StereoLevel input) noexcept {
+    FilteredStereoLevel tick(StereoLevel input) noexcept {
         const auto output = level(input, true);
         charge_.left += output.left * charge_step / FilteredStereoLevel::scale;
         charge_.right += output.right * charge_step / FilteredStereoLevel::scale;
+        return output;
     }
 
     [[nodiscard]] bool zero_charge() const noexcept { return charge_ == FilteredStereoLevel{}; }

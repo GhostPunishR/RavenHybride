@@ -4,6 +4,7 @@
 #include "apu/noise_channel.hpp"
 #include "apu/pulse_channel.hpp"
 #include "apu/stereo_mixer.hpp"
+#include "apu/stereo_sampler.hpp"
 #include "apu/wave_channel.hpp"
 
 namespace ravenhybride::cgb {
@@ -19,6 +20,11 @@ public:
     // Niveau stéréo brut, sans faire avancer le temps.
     [[nodiscard]] StereoLevel audio_level() const noexcept;
     [[nodiscard]] FilteredStereoLevel filtered_audio_level() const noexcept;
+    static constexpr auto audio_sample_rate = StereoSampler::sample_rate;
+    [[nodiscard]] std::size_t read_audio_samples(std::span<FilteredStereoLevel> output) noexcept {
+        return sampler_.read(output);
+    }
+    [[nodiscard]] std::uint64_t dropped_audio_samples() const noexcept { return sampler_.dropped(); }
     void tick(unsigned dots) noexcept;
     void clock_divider_falling_edge() noexcept;
 
@@ -31,6 +37,7 @@ private:
     WaveChannel wave_{};
     NoiseChannel noise_{};
     HighPassFilter filter_{};
+    StereoSampler sampler_{};
     std::uint8_t nr50_{}, nr51_{};
     unsigned next_step_{};
     bool powered_{}, skip_edge_{};
