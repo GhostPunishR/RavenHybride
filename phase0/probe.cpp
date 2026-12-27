@@ -3,7 +3,7 @@
 #include <string_view>
 #include <version>
 
-#if defined(_MSVC_LANG)
+#if defined(_MSVC_LANG) && !defined(__clang__)
 constexpr long cpp_standard = _MSVC_LANG;
 #else
 constexpr long cpp_standard = __cplusplus;
