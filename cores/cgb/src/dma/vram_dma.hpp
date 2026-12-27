@@ -41,27 +41,32 @@ public:
         if (destination_ >= 0x2000)
             throw std::runtime_error("Destination VDMA hors banque");
         remaining_ = length;
+        byte_halfway_ = false;
         hblank_ = (value & 0x80) != 0;
         active_ = true;
         block_remaining_ = hblank_ ? (immediate_hblank ? 16u : 0u) : length;
     }
 
     void notify_hblank() noexcept {
-        if (active_ && hblank_ && !blocked()) block_remaining_ = 16;
+        if (active_ && hblank_ && !blocked()) {
+            block_remaining_ = 16;
+            byte_halfway_ = false;
+        }
     }
 
     template<class Read, class Write>
-    void tick(unsigned dots, Read read, Write write) {
-        for (unsigned i = 0; i < dots / 2 && blocked(); ++i) {
-            write(destination_, read(static_cast<std::uint16_t>(source_)));
-            ++source_;
-            ++destination_;
-            --remaining_;
-            --block_remaining_;
-            if (remaining_ == 0 || destination_ == 0x2000) {
-                active_ = false;
-                block_remaining_ = 0;
-            }
+    void tick_dot(Read read, Write write) {
+        if (!blocked()) return;
+        byte_halfway_ = !byte_halfway_;
+        if (byte_halfway_) return;
+        write(destination_, read(static_cast<std::uint16_t>(source_)));
+        ++source_;
+        ++destination_;
+        --remaining_;
+        --block_remaining_;
+        if (remaining_ == 0 || destination_ == 0x2000) {
+            active_ = false;
+            block_remaining_ = 0;
         }
     }
 
@@ -72,6 +77,7 @@ private:
     unsigned block_remaining_{};
     bool active_{};
     bool hblank_{};
+    bool byte_halfway_{};
 };
 
 } // namespace ravenhybride::cgb

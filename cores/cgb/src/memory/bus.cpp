@@ -53,20 +53,23 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
 }
 
 void Bus::tick_video(unsigned dots, bool halted) {
-    for (unsigned elapsed = 0; elapsed < dots; elapsed += 2) {
+    for (unsigned elapsed = 0; elapsed < dots; ++elapsed) {
         if (!halted || general_dma_blocked()) {
-            vram_dma_.tick(2, [this](std::uint16_t address) { return peek(address); },
+            vram_dma_.tick_dot([this](std::uint16_t address) { return peek(address); },
                 [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
         }
         const auto previous_mode = lcd_.mode();
-        if (lcd_.tick_pair()) {
+        if (previous_mode == Lcd::Mode::oam && (lcd_.dot() & 1u) != 0) {
+            renderer_.scan_object(lcd_.dot() / 2, lcd_.ly(), lcd_.control(), oam_);
+            if (lcd_.dot() == 79) lcd_.set_drawing_length(renderer_.drawing_length(lcd_.control()));
+        }
+        if (lcd_.tick_dot()) {
             renderer_.render_line(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_);
             vram_dma_.notify_hblank();
         }
         const auto mode = lcd_.mode();
         if (mode != previous_mode) {
             if (mode == Lcd::Mode::oam) renderer_.start_line(lcd_.ly());
-            if (mode == Lcd::Mode::drawing) renderer_.select_objects(lcd_.ly(), lcd_.control(), oam_);
             if (mode == Lcd::Mode::vblank) renderer_.finish_frame();
         }
     }

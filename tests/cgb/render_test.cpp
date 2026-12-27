@@ -94,7 +94,7 @@ void signed_tiles_and_scroll() {
     bus.write_mcycle(0xff43, 255);
     check(bus.read_mcycle(0xff42) == 255 && bus.read_mcycle(0xff43) == 255, "Registres SCX et SCY");
     bus.write_mcycle(0xff40, 0x88);
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x4444 && pixel(bus, 1, 0) == 0x3333 &&
           pixel(bus, 9, 0) == 0x3333 && pixel(bus, 17, 0) == 0x2222, "Tilemap haute, index signés et wrap X");
     tick(bus, 456);
@@ -116,7 +116,7 @@ void window_counter() {
     bus.write_mcycle(0xff4a, 1);
     bus.write_mcycle(0xff4b, 15);
     bus.write_mcycle(0xff40, 0xf0);
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 8, 0) == 0x1111, "Fenêtre avant WY invisible");
     tick(bus, 456);
     check(pixel(bus, 7, 1) == 0x1111 && pixel(bus, 8, 1) == 0x2222 &&
@@ -152,7 +152,7 @@ void window_clip_and_reset() {
     bus.write_mcycle(0xff4a, 0);
     bus.write_mcycle(0xff4b, 2); // Les cinq premiers pixels sont hors écran.
     bus.write_mcycle(0xff40, 0xb8); // BG carte haute, fenêtre carte basse.
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x2222 && pixel(bus, 1, 0) == 0x3333 &&
           pixel(bus, 2, 0) == 0x1111 && pixel(bus, 3, 0) == 0x3333, "Fenêtre coupée à gauche");
     tick(bus, 70224);

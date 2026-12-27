@@ -77,7 +77,7 @@ void clipping_and_attributes() {
     sprite(bus, 6, {16, 168, 1, 0});
     sprite(bus, 7, {159, 48, 1, 0}); // Une seule ligne en bas.
     bus.write_mcycle(0xff40, 0x82); // Les objets utilisent toujours l'adressage non signé.
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x3333 && pixel(bus, 3, 0) == 0x3333 && pixel(bus, 4, 0) == 0x1111, "Clipping bord gauche");
     check(pixel(bus, 8, 0) == 0x3333 && pixel(bus, 15, 0) == 0x3333, "Clipping bord haut");
     check(pixel(bus, 24, 0) == 0x5555 && pixel(bus, 25, 0) == 0x6666 && pixel(bus, 26, 0) == 0x1111, "Attributs OBJ, couleur 0 transparente");
@@ -107,7 +107,7 @@ void tall_objects(bool doubled) {
     sprite(bus, 1, {16, 16, 255, 0x40}); // Miroir de l'objet entier.
     sprite(bus, 2, {2, 24, 255, 0}); // Deux dernières lignes visibles.
     bus.write_mcycle(0xff40, 0x96);
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x3333 && pixel(bus, 8, 0) == 0x4444 && pixel(bus, 16, 0) == 0x4444, "8x16 haut, miroir Y et clipping");
     tick(bus, 2 * 456);
     check(pixel(bus, 16, 2) == 0x1111, "8x16 hors hauteur");
@@ -128,7 +128,7 @@ void object_limit() {
     sprite(bus, 10, {16, 8, 1, 0});
     sprite(bus, 39, {24, 8, 1, 0});
     bus.write_mcycle(0xff40, 0x92);
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x1111, "Les dix objets hors écran consomment les places");
     // En HBlank, rendre un des dix objets non éligible sur la ligne suivante.
     bus.write_mcycle(0xfe00, 0);
@@ -154,7 +154,7 @@ void priorities() {
             bus.write_mcycle(0xff4f, 1);
             bus.write_mcycle(0x9800, static_cast<std::uint8_t>((flags & 4) != 0 ? 0x80 : 0));
             bus.write_mcycle(0xff40, static_cast<std::uint8_t>(0x92 | (flags & 1)));
-            tick(bus, 252);
+            tick(bus, 400);
             const bool hidden = bg_index != 0 && (flags & 1) != 0 && (flags & 6) != 0;
             check(pixel(bus, 4, 0) == (hidden ? 0x2222 : 0x3333), "Matrice priorités CGB, OBJ masqué ne révèle pas le suivant");
         }
@@ -177,7 +177,7 @@ void transparent_and_window() {
     bus.write_mcycle(0xff4a, 0);
     bus.write_mcycle(0xff4b, 11); // Fenêtre à X=4.
     bus.write_mcycle(0xff40, 0xf3);
-    tick(bus, 252);
+    tick(bus, 400);
     check(pixel(bus, 0, 0) == 0x3333 && pixel(bus, 1, 0) == 0x4444, "Égalité X, ordre OAM et transparence du premier");
     check(pixel(bus, 4, 0) == 0x2222, "Priorité de fenêtre sur OBJ");
     bus.write_mcycle(0xff40, 0xf1);
@@ -199,7 +199,7 @@ void dma_snapshot() {
     bus.write_mcycle(0xff40, 0x92);
     tick(bus, 80); // La sélection de cette ligne est figée.
     bus.write_mcycle(0xff46, 0);
-    tick(bus, 168);
+    tick(bus, 316);
     check(bus.peek(0xfe02) == 1 && pixel(bus, 0, 0) == 0x4444, "DMA post-sélection ne modifie pas la ligne dans ce modèle");
     tick(bus, 456);
     check(pixel(bus, 0, 1) == 0x3333, "Sélection ligne suivante après DMA");

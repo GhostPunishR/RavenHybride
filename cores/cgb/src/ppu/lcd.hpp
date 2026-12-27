@@ -6,7 +6,7 @@
 
 namespace ravenhybride::cgb {
 
-// Balayage de référence sans FIFO de pixels ni pénalités de rendu.
+// Balayage de référence avec durée de mode 3 calculée avant le rendu, sans FIFO.
 class Lcd {
 public:
     enum class Mode : std::uint8_t { hblank, vblank, oam, drawing };
@@ -18,8 +18,10 @@ public:
         if (!enabled()) return Mode::hblank;
         if (line_ >= 144) return Mode::vblank;
         if (dot_ < 80) return Mode::oam;
-        return dot_ < 252 ? Mode::drawing : Mode::hblank;
+        return dot_ < drawing_end_ ? Mode::drawing : Mode::hblank;
     }
+    [[nodiscard]] unsigned dot() const noexcept { return dot_; }
+    void set_drawing_length(unsigned dots) noexcept { drawing_end_ = 80 + dots; }
     [[nodiscard]] std::uint8_t ly() const noexcept {
         return line_ == 153 && dot_ >= 4 ? 0 : line_;
     }
@@ -47,18 +49,17 @@ public:
         update_stat();
     }
 
-    // Deux dots sont la plus petite unité commune aux deux vitesses CPU.
-    // Le retour signale uniquement l'entrée en HBlank d'une ligne visible.
-    [[nodiscard]] bool tick_pair() noexcept {
+    // Le HBlank peut commencer à un dot impair, indépendamment du M-cycle CPU.
+    [[nodiscard]] bool tick_dot() noexcept {
         if (!enabled()) return false;
-        dot_ += 2;
+        ++dot_;
         if (dot_ == 456) {
             dot_ = 0;
             if (++line_ == 154) line_ = 0;
             if (line_ == 144) interrupts_.request(1);
         }
         update_stat();
-        return line_ < 144 && dot_ == 252;
+        return line_ < 144 && dot_ == drawing_end_;
     }
 
     [[nodiscard]] bool blocks(std::uint16_t address) const noexcept {
@@ -82,6 +83,7 @@ private:
 
     InterruptController& interrupts_;
     unsigned dot_{};
+    unsigned drawing_end_{252};
     std::uint8_t line_{};
     std::uint8_t control_{};
     std::uint8_t selects_{};
