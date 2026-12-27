@@ -2,7 +2,7 @@
 
 ## Objectif
 
-Construire un moteur d'émulation original, hybride et multilangage, sans réutiliser le code de RavenCore ou d'un autre émulateur. La précision matérielle prime sur les gains de vitesse non vérifiés.
+Construire un moteur d'émulation original, hybride et multilangage dans un dépôt neuf. Réutiliser sélectivement les implémentations originales de RavenCore qui font gagner du temps, en les intégrant à la nouvelle architecture selon les règles de [AGENTS.md](AGENTS.md). Ne jamais importer un autre émulateur. La précision matérielle prime sur les gains de vitesse non vérifiés.
 
 L'architecture cible combine C++26, Rust aux frontières justifiées, exécution interprétée ou recompilée, rendu logiciel SIMD ou GPU Vulkan Compute et outils Python. Il ne faut pas implémenter chaque option dès le départ.
 
@@ -12,6 +12,7 @@ L'architecture cible combine C++26, Rust aux frontières justifiées, exécution
 
 - [ ] Choisir et épingler les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification. Vérifier C++26 et les fonctionnalités utiles sur les chaînes cibles.
 - [ ] Construire une petite preuve C++26 et un échange C++/Rust via ABI C. Pas de framework d'émulation à ce stade.
+- [ ] Définir les conditions de licence et d'attribution avant la première reprise de code de RavenCore. Repérer uniquement les composants utiles à la phase suivante, sans migration massive.
 - [ ] Valider les premiers builds Windows, Linux, macOS et Android ARM64. Prioriser ARM64 et x86-64 là où ils correspondent aux plateformes.
 - [ ] Définir les règles de portabilité, les builds de test et la vérification des tirets longs dans les nouveaux textes.
 - [ ] Laisser les fonctionnalités C++26 non prises en charge désactivées ou isolées, et documenter les alternatives strictement nécessaires.
@@ -21,7 +22,7 @@ Sortie : preuve compilée et testée sur les cibles déclarées, matrice des fon
 ## Phase 1 - Première tranche verticale GBA
 
 - [ ] Établir uniquement le runtime nécessaire à une petite machine de test GBA : état CPU, bus mémoire et horloge en cycles.
-- [ ] Implémenter le minimum ARMv4T / Thumb d'un interpréteur de référence et les contrats d'accès mémoire nécessaires à un premier programme synthétique.
+- [ ] Implémenter le minimum ARMv4T / Thumb d'un interpréteur de référence et les contrats d'accès mémoire nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore et reprendre celles qui conviennent au nouveau modèle.
 - [ ] Ajouter un point de contrôle déterministe et un premier test de réexécution.
 - [ ] Introduire une interface C minimale si elle est réellement utilisée par le test d'intégration.
 
@@ -98,6 +99,7 @@ Sortie : version publiable avec les fonctionnalités réellement testées. Ne pa
 
 - L'ordre est une proposition initiale. Il peut être ajusté après mesure ou décision du mainteneur.
 - Prioriser un petit incrément fonctionnel. Créer les composants et dossiers uniquement lorsqu'un besoin existe.
+- Avant chaque implémentation matérielle, examiner les composants correspondants de RavenCore lorsque cela peut éviter du travail inutile. Reprendre uniquement le nécessaire, adapter et valider à nouveau. Le nouveau runtime, le JIT et les interfaces hybrides restent conçus pour RavenHybride.
 - Une phase peut être divisée en plusieurs commits vérifiables. Pas de génération massive, ni de remplacement du modèle de référence par un backend non validé.
 - Aucun gain de FPS, de compatibilité ou de prise en charge C++26 n'est promis sans tests.
 - La phase 0 est la prochaine étape. Toutes les cases restent non cochées tant que leur preuve n'est pas disponible.

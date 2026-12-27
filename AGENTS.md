@@ -5,7 +5,12 @@ Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contr
 ## 1. Identité du projet
 
 - RavenHybride est un nouveau moteur d'émulation hybride, multilangage, déterministe et multiplateforme.
-- Écrire le code à neuf. Ne pas copier, porter, traduire ou adapter le code, les tables ou les données de RavenCore, ni d'un autre émulateur.
+- Concevoir RavenHybride sur une base neuve : dépôt indépendant, nouveau runtime et nouvelle architecture hybride. Il ne s'agit pas d'un fork ni d'un simple renommage de RavenCore.
+- Réutiliser, adapter ou réécrire sélectivement le code original de RavenCore lorsque cela fait gagner du temps et préserve la qualité. Ne pas réinventer une opération matérielle déjà vérifiée sans raison.
+- Avant chaque reprise, vérifier que le composant répond à un besoin de la phase active, que ses contrats sont compatibles avec la nouvelle architecture et que les droits, la licence et les attributions permettent sa réutilisation. Ne pas importer de code avant d'avoir clarifié les conditions de licence applicables.
+- Revoir le code repris : conserver les parties utiles, simplifier les dépendances, adapter les interfaces et les timings au nouveau moteur. Une fonction indépendante peut rester identique si elle est adaptée et validée. Ne pas recopier des cœurs complets ou l'ancienne architecture en bloc.
+- Documenter sobrement la provenance d'une reprise (chemin et commit de RavenCore), son adaptation et les tests associés dans le commit ou la documentation pertinente. Conserver les mentions de licence requises. Une logique validée dans RavenCore doit être testée à nouveau dans RavenHybride.
+- Ne pas copier, porter, traduire ou adapter le code, les tables ou les données d'un autre émulateur. Cette autorisation de réutilisation concerne uniquement le code original de RavenCore pour lequel les droits nécessaires sont établis.
 - RavenCore reste un projet indépendant. Ne pas le modifier depuis une tâche RavenHybride.
 - Fonder les implémentations sur des spécifications matérielles publiques et des mesures reproductibles. Documenter les sources, les hypothèses et les limites.
 - Ne pas inclure de ROM commerciale, BIOS, firmware propriétaire, clé, secret ou donnée confidentielle. Créer les programmes synthétiques nécessaires aux tests et ne jamais incorporer le code ou les données d'une suite de tests externe.
