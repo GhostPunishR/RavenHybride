@@ -43,6 +43,7 @@ public:
     void advance_speed_switch();
 
     void set_buttons(std::uint8_t pressed) noexcept { joypad_.set_buttons(pressed); }
+    [[nodiscard]] bool rumble_active() const noexcept { return cartridge_.rumble_active(); }
     [[nodiscard]] bool joypad_active() const noexcept { return joypad_.active(); }
     [[nodiscard]] bool take_stop_wake() noexcept { return joypad_.take_wake(); }
 

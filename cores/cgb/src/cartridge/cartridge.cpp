@@ -14,6 +14,7 @@ struct Layout {
     Mapper mapper{};
     std::size_t ram_size{};
     bool rtc{};
+    bool rumble{};
 };
 
 Layout validate_header(std::span<const std::uint8_t> image) {
@@ -26,10 +27,12 @@ Layout validate_header(std::span<const std::uint8_t> image) {
     case 0x01: case 0x02: case 0x03: mapper = Mapper::mbc1; break;
     case 0x05: case 0x06: mapper = Mapper::mbc2; break;
     case 0x0f: case 0x10: case 0x11: case 0x12: case 0x13: mapper = Mapper::mbc3; break;
-    case 0x19: case 0x1a: case 0x1b: mapper = Mapper::mbc5; break;
+    case 0x19: case 0x1a: case 0x1b: case 0x1c: case 0x1d: case 0x1e:
+        mapper = Mapper::mbc5; break;
     default:
         throw std::invalid_argument("Type de cartouche non pris en charge");
     }
+    const bool rumble = type >= 0x1c && type <= 0x1e;
     const unsigned max_code = mapper == Mapper::mbc5 ? 8u :
         (mapper == Mapper::rom_only ? 0u : (mapper == Mapper::mbc2 ? 3u : 6u));
     if (rom_code > max_code ||
@@ -38,12 +41,12 @@ Layout validate_header(std::span<const std::uint8_t> image) {
     std::size_t ram_size = 0;
     if (mapper == Mapper::mbc2) {
         if (ram_code != 0) throw std::invalid_argument("Le MBC2 possède sa propre RAM interne (code RAM 00 exigé)");
-    } else if (type == 0x00 || type == 0x01 || type == 0x0f || type == 0x11 || type == 0x19) {
+    } else if (type == 0x00 || type == 0x01 || type == 0x0f || type == 0x11 || type == 0x19 || type == 0x1c) {
         if (ram_code != 0) throw std::invalid_argument("RAM déclarée pour une cartouche sans RAM");
     } else {
         if (ram_code == 2) ram_size = ram_bank_size;
         else if (ram_code == 3 && (mapper != Mapper::mbc1 || rom_code <= 4)) ram_size = 4 * ram_bank_size;
-        else if (mapper == Mapper::mbc5 && ram_code == 4) ram_size = 16 * ram_bank_size;
+        else if (mapper == Mapper::mbc5 && !rumble && ram_code == 4) ram_size = 16 * ram_bank_size;
         else if (mapper == Mapper::mbc5 && ram_code == 5) ram_size = 8 * ram_bank_size;
         else throw std::invalid_argument("Taille RAM incompatible avec le contrôleur standard");
     }
@@ -55,7 +58,7 @@ Layout validate_header(std::span<const std::uint8_t> image) {
         checksum = (checksum - image[address] - 1u) & 0xffu;
     if (checksum != image[0x14d])
         throw std::invalid_argument("Checksum d'en-tête ROM invalide");
-    return {mapper, ram_size, type == 0x0f || type == 0x10};
+    return {mapper, ram_size, type == 0x0f || type == 0x10, rumble};
 }
 } // namespace
 
@@ -70,7 +73,7 @@ Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) {
         if (layout.mapper == Mapper::mbc1) controller_.emplace<Mbc1>();
         else if (layout.mapper == Mapper::mbc2) controller_.emplace<Mbc2>();
         else if (layout.mapper == Mapper::mbc3) controller_.emplace<Mbc3>(layout.rtc);
-        else if (layout.mapper == Mapper::mbc5) controller_.emplace<Mbc5>();
+        else if (layout.mapper == Mapper::mbc5) controller_.emplace<Mbc5>(layout.rumble);
         ram_.resize(layout.ram_size);
     }
     rom_.assign(image.begin(), image.end());
@@ -123,6 +126,11 @@ void Cartridge::write(std::uint16_t address, std::uint8_t value) noexcept {
 
 void Cartridge::tick(unsigned dots) noexcept {
     if (auto* mbc3 = std::get_if<Mbc3>(&controller_)) mbc3->tick(dots);
+}
+
+bool Cartridge::rumble_active() const noexcept {
+    const auto* mbc5 = std::get_if<Mbc5>(&controller_);
+    return mbc5 && mbc5->rumble_active();
 }
 
 } // namespace ravenhybride::cgb

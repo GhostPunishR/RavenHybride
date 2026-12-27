@@ -17,7 +17,7 @@ namespace ravenhybride::cgb {
 class Cartridge {
 public:
     static constexpr std::size_t rom_size = 0x8000; // ROM-only et taille minimale.
-    static constexpr std::size_t max_rom_size = 0x800000; // MBC5 standard.
+    static constexpr std::size_t max_rom_size = 0x800000; // MBC5.
     enum class ImageKind { validated, synthetic };
 
     // Les programmes synthétiques sans en-tête doivent être explicitement identifiés.
@@ -30,6 +30,7 @@ public:
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
     void write(std::uint16_t address, std::uint8_t value) noexcept;
     void tick(unsigned dots) noexcept;
+    [[nodiscard]] bool rumble_active() const noexcept;
 
 private:
     [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;

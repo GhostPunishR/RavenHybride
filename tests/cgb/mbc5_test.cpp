@@ -48,8 +48,6 @@ void headers() {
         for (auto code : std::array<std::uint8_t, 4>{0,1,6,0xff})
             rejects(banked_rom(1, type, code), "Code RAM invalide");
     }
-    for (auto type : std::array<std::uint8_t, 3>{0x1c,0x1d,0x1e})
-        rejects(banked_rom(1, type, type == 0x1c ? 0 : 2), "MBC5 avec vibration hors périmètre");
     for (auto code : std::array<std::uint8_t, 4>{9,0x52,0x53,0xff}) {
         auto rom = banked_rom(1, 0x19, 0);
         rom[0x148] = code;
