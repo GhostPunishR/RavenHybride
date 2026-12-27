@@ -28,6 +28,7 @@ public:
 
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;
     void write(std::uint16_t address, std::uint8_t value) noexcept;
+    void tick(unsigned dots) noexcept;
 
 private:
     [[nodiscard]] std::optional<std::size_t> ram_offset(std::uint16_t address) const noexcept;

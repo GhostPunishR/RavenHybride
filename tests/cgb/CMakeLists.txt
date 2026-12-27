@@ -85,3 +85,7 @@ add_test(NAME cgb_mbc2 COMMAND cgb_mbc2_test)
 add_executable(cgb_mbc3_test mbc3_test.cpp)
 target_link_libraries(cgb_mbc3_test PRIVATE raven_cgb)
 add_test(NAME cgb_mbc3 COMMAND cgb_mbc3_test)
+
+add_executable(cgb_rtc_test rtc_test.cpp)
+target_link_libraries(cgb_rtc_test PRIVATE raven_cgb)
+add_test(NAME cgb_rtc COMMAND cgb_rtc_test)

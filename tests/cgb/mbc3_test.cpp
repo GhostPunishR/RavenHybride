@@ -40,8 +40,8 @@ void headers() {
         rejects(banked_rom(1, type, 0), "MBC3+RAM exige une RAM");
         rejects(banked_rom(1, type, 4), "RAM trop grande");
     }
-    rejects(banked_rom(1, 0x0f, 0), "RTC non encore pris en charge");
-    rejects(banked_rom(1, 0x10, 3), "RTC+RAM non encore pris en charge");
+    rejects(banked_rom(1, 0x0f, 2), "MBC3+TIMER sans RAM externe");
+    rejects(banked_rom(1, 0x10, 0), "MBC3+TIMER+RAM exige une RAM");
     auto rom = banked_rom(3, 0x11, 0);
     rom[0x148] = 0xff;
     seal_header(rom);

@@ -73,6 +73,7 @@ void Bus::tick_mcycle(bool halted) {
     ++mcycles_;
     const auto dots = dots_per_mcycle();
     dots_ += dots;
+    cartridge_.tick(dots);
     apu_.tick(dots);
     const bool divider_high = apu_divider_high();
     timer_.tick_mcycle();
@@ -198,6 +199,7 @@ void Bus::advance_speed_switch() {
     if (!speed_switching()) return;
     const auto dots = dots_per_mcycle();
     dots_ += dots;
+    cartridge_.tick(dots);
     apu_.tick(dots);
     tick_video(dots, false);
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
