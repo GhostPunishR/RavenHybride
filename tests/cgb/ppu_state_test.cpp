@@ -6,12 +6,14 @@
 #include <iostream>
 #include <span>
 #include <string_view>
+#include <vector>
 
 using namespace ravenhybride::cgb;
 
 namespace {
 using Rom = std::array<std::uint8_t, Bus::rom_size>;
-using State = std::array<std::uint8_t, Bus::ppu_snapshot_size>;
+// Plusieurs copies du framebuffer sont comparées en même temps, hors de la pile.
+using State = std::vector<std::uint8_t>;
 constexpr std::size_t lcd_offset = 2;
 constexpr std::size_t palette_offset = lcd_offset + Lcd::snapshot_size;
 constexpr std::size_t renderer_offset = 1 + Bus::lcd_palette_snapshot_size;
@@ -26,7 +28,7 @@ void check(bool condition, std::string_view message) {
 }
 
 State snapshot(const Bus& bus) {
-    State bytes{};
+    State bytes(Bus::ppu_snapshot_size);
     check(bus.export_ppu_state(bytes), "Export PPU cohérent");
     return bytes;
 }
@@ -67,8 +69,8 @@ void format_and_rejections() {
           valid[obj_offset + 10] == 10 && valid[obj_offset + 15] == 30, "Dessin et tri OBJ");
     const auto cycles = bus.mcycles(), dots = bus.dots();
     irq.set_flags(0);
-    std::array<std::uint8_t, State{}.size() + 1> extra{};
-    extra.fill(0xa5);
+    State extra(Bus::ppu_snapshot_size + 1);
+    std::fill(extra.begin(), extra.end(), 0xa5);
     const auto sentinel = extra;
     check(!bus.export_ppu_state(extra) && !bus.export_ppu_state(std::span{extra}.first(valid.size() - 1)) &&
           !bus.export_ppu_state({}) && extra == sentinel, "Export taille exacte");
