@@ -2,7 +2,9 @@
 
 #include "apu/channel_counters.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -22,6 +24,11 @@ public:
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] bool dac_enabled() const noexcept { return envelope_.dac_enabled(); }
     [[nodiscard]] std::uint8_t output() const noexcept;
+
+    // Identité CH1/CH2 incluse dans le bloc, sans horloge DIV-APU externe.
+    static constexpr std::size_t snapshot_size = 13 + LengthCounter::snapshot_size + VolumeEnvelope::snapshot_size;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
 
 private:
     void trigger(unsigned next_step) noexcept;

@@ -153,3 +153,7 @@ add_test(NAME cgb_renderer_state COMMAND cgb_renderer_state_test)
 add_executable(cgb_ppu_state_test ppu_state_test.cpp)
 target_link_libraries(cgb_ppu_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_ppu_state COMMAND cgb_ppu_state_test)
+
+add_executable(cgb_pulse_state_test pulse_state_test.cpp)
+target_link_libraries(cgb_pulse_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_pulse_state COMMAND cgb_pulse_state_test)

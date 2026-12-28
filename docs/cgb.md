@@ -826,3 +826,35 @@ La mémoire vidéo et OAM résident toujours dans le bloc mémoire, les contrôl
 Preuves : cgb_ppu_state contrôle les dimensions et versions, les refus atomiques de sous-blocs et de pixels invalides, l'ordre et la priorité OAM, les incompatibilités LCD/rendu, le temps de dessin insuffisant et le HBlank avec OBJ restant, l'export incohérent sans écriture et l'absence de cycle ou IRQ supplémentaire. Le scénario reprend sur un bus distinct dans les quatre modes LCD pendant une trame en vitesse normale et double, avec transfert séparé de la mémoire, des horloges, du DMA et des IRQ, comparaison des frontières et de l'image, puis extinction et redémarrage en cours de dessin. Les 39 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Après les durcissements des contraintes de temps et de fin de fetch OBJ proposés en revue indépendante, le test ciblé a été recompilé et rejoué dans les deux configurations ; les autres suites ne font pas appel au bloc PPU agrégé. Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : états instantanés de l'APU, en commençant par les canaux Pulse, puis Wave, Noise, mixage, filtre et échantillonnage.
+
+## États instantanés Pulse 1 et 2 v1 (phase 2)
+
+La [CI 52263436181](https://github.com/GhostPunishR/RavenHybride/actions/runs/52263436181) du bloc PPU a réussi sur Linux et en compilation Android, mais le test cgb_ppu_state a subi un SegFault sous Windows. Le crash est reproduit sous Linux avec une pile limitée à 1 Mio et une compilation de test O0 : la fonction format_and_rejections consomme 1074864 octets de pile selon GCC. La [correction dédiée cbba1e0](https://github.com/GhostPunishR/RavenHybride/commit/cbba1e0a3ea53d0d210600eb5bde17a5d8756344) place les copies du framebuffer du test dans des vecteurs, sans modifier le cœur ou les assertions. La pile de la fonction passe à 147872 octets et le même test réussit avec la limite de 1 Mio, puis avec ASan/UBSan ; confirmation Windows encore attendue ([CI 52264382106](https://github.com/GhostPunishR/RavenHybride/actions/runs/52264382106)).
+
+`PulseChannel::export_state` et `import_state` échangent un bloc fixe de `snapshot_size` (21 octets) pour chaque canal, avec identité CH1/CH2. Les deux canaux utilisent le même code ; chacun conserve son état indépendamment.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1 | Bit 0 : CH1 avec sweep, bit 1 : actif, bit 2 : sweep actif, bit 3 : soustraction utilisée, bit 4 : premier échantillon forcé à zéro |
+| 2-3 | Registre sweep brut sur 7 bits, duty écrit (0 à 3) |
+| 4-5 | Fréquence uint16 little-endian (0 à 2047) |
+| 6-7 | Timer résiduel uint16 little-endian (1 à 8203 dots) |
+| 8-10 | Position du signal (0 à 7), duty capturé (0 à 3), timer de sweep (0 à 8) |
+| 11-12 | Fréquence shadow uint16 little-endian (0 à 2047) |
+| 13-16 | Bloc longueur v1 : version, restant uint16 little-endian, activation |
+| 17-20 | Bloc enveloppe v1 : version, registre, volume courant, timer |
+
+Les compteurs partagés LengthCounter et VolumeEnvelope encapsulent leur propre format v1 de quatre octets. La longueur accepte 0 à 64 pour Pulse/Noise et 0 à 256 pour Wave selon la borne du canal appelant ; le volume est dans 0 à 15 et son timer dans 0 à 9 (pace zéro et retard d'un top au déclenchement précédant l'étape 7). Les registres peuvent changer sans recharger immédiatement le timer ou le volume courant.
+
+Le timer de période peut dépasser la période courante après une écriture de fréquence ou un redéclenchement. Sa borne de 8203 couvre 8192 dots de période, huit dots de démarrage et jusqu'à trois dots de phase résiduelle. Un timer nul est interdit, même lorsque le canal est inactif. Le duty capturé est indépendant du duty écrit ; le premier échantillon forcé à zéro n'a pas encore avancé la position ni capturé le duty.
+
+L'import refuse une taille, version, identité ou drapeau inconnus, les valeurs hors bornes, un timer de sweep nul si le sweep est actif, un latch de soustraction sans sweep actif, une fréquence shadow non nulle avant le premier trigger de sweep, et tout registre/compteur de sweep sur CH2. Un canal actif doit disposer d'un DAC activé, d'une enveloppe démarrée et d'une longueur non nulle. Les sous-blocs sont validés dans des temporaires avant toute mutation. La restauration n'appelle ni trigger ni top de longueur, d'enveloppe ou de sweep, et ne produit aucun échantillon.
+
+Les blocs ne contiennent pas le séquenceur DIV-APU, NR50/NR51/NR52, Wave, Noise, le filtre ni l'échantillonneur. Leur composition et leur cohérence avec la phase du bus seront traitées lors de l'état APU complet. Aucun format persistant de machine n'est encore exposé.
+
+[RavenCore 473eeb0, square_channel.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/apu/square_channel.hpp) consulté pour les champs de longueur, enveloppe, timer, duty, sweep et fréquence shadow. Nouveau format adapté à RavenHybride, sans reprise des accumulateurs ou du codec de RavenCore.
+
+Preuves : cgb_pulse_state contrôle les sous-blocs partagés (y compris la longueur 256 de Wave), les octets du format, l'identité CH1/CH2, les refus atomiques, le latch negate, le premier échantillon, le timer maximal, le duty capturé, l'extra top de longueur, la reprise de l'enveloppe, le profil post-boot et le débordement du sweep. Un scénario déterministe restaure chaque canal avant 5000 opérations de registres, ticks et tops, puis compare ses états et sorties numériques. Les 40 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané du canal Wave (CH3), puis Noise, mixage, filtre et échantillonnage.

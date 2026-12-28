@@ -119,4 +119,63 @@ void PulseChannel::clock_sweep() noexcept {
     }
 }
 
+bool PulseChannel::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = static_cast<std::uint8_t>((has_sweep_ ? 1u : 0u) | (active_ ? 2u : 0u) |
+        (sweep_enabled_ ? 4u : 0u) | (negate_used_ ? 8u : 0u) | (first_sample_ ? 16u : 0u));
+    bytes[2] = sweep_;
+    bytes[3] = duty_;
+    bytes[4] = static_cast<std::uint8_t>(frequency_);
+    bytes[5] = static_cast<std::uint8_t>(frequency_ >> 8);
+    bytes[6] = static_cast<std::uint8_t>(timer_);
+    bytes[7] = static_cast<std::uint8_t>(timer_ >> 8);
+    bytes[8] = static_cast<std::uint8_t>(position_);
+    bytes[9] = static_cast<std::uint8_t>(sample_duty_);
+    bytes[10] = static_cast<std::uint8_t>(sweep_timer_);
+    bytes[11] = static_cast<std::uint8_t>(shadow_);
+    bytes[12] = static_cast<std::uint8_t>(shadow_ >> 8);
+    return length_.export_state(bytes.subspan(13, LengthCounter::snapshot_size)) &&
+           envelope_.export_state(bytes.last(VolumeEnvelope::snapshot_size));
+}
+
+bool PulseChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[1] > 31 ||
+        ((bytes[1] & 1u) != 0) != has_sweep_) return false;
+    const bool active = (bytes[1] & 2u) != 0, sweep_enabled = (bytes[1] & 4u) != 0;
+    const bool negate_used = (bytes[1] & 8u) != 0, first = (bytes[1] & 16u) != 0;
+    const unsigned frequency = bytes[4] | (static_cast<unsigned>(bytes[5]) << 8);
+    const unsigned timer = bytes[6] | (static_cast<unsigned>(bytes[7]) << 8);
+    const unsigned shadow = bytes[11] | (static_cast<unsigned>(bytes[12]) << 8);
+    if (bytes[2] > 0x7f || bytes[3] > 3 || frequency > 2047 || timer == 0 || timer > 8203 ||
+        bytes[8] > 7 || bytes[9] > 3 || bytes[10] > 8 || shadow > 2047 ||
+        (first && (bytes[8] != 0 || bytes[9] != 0)) ||
+        (sweep_enabled && bytes[10] == 0) || (negate_used && !sweep_enabled) ||
+        (bytes[10] == 0 && shadow != 0)) return false;
+    if (!has_sweep_ && (bytes[2] != 0 || bytes[10] != 0 || shadow != 0 || sweep_enabled || negate_used))
+        return false;
+    LengthCounter length;
+    VolumeEnvelope envelope;
+    if (!length.import_state(bytes.subspan(13, LengthCounter::snapshot_size), 64) ||
+        !envelope.import_state(bytes.last(VolumeEnvelope::snapshot_size)) ||
+        (active && (!envelope.dac_enabled() || !envelope.started() || length.remaining() == 0)))
+        return false;
+    // Le timer peut dépasser la période courante après une écriture de fréquence ou un trigger.
+    length_ = length;
+    envelope_ = envelope;
+    sweep_ = bytes[2];
+    duty_ = bytes[3];
+    frequency_ = frequency;
+    timer_ = timer;
+    position_ = bytes[8];
+    sample_duty_ = bytes[9];
+    sweep_timer_ = bytes[10];
+    shadow_ = shadow;
+    active_ = active;
+    sweep_enabled_ = sweep_enabled;
+    negate_used_ = negate_used;
+    first_sample_ = first;
+    return true;
+}
+
 } // namespace ravenhybride::cgb
