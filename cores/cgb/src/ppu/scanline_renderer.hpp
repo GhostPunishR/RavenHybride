@@ -11,6 +11,8 @@
 
 namespace ravenhybride::cgb {
 
+class Lcd;
+
 // Rendu CGB progressif avec FIFO BG et OBJ indépendantes.
 class ScanlineRenderer {
 public:
@@ -34,6 +36,8 @@ public:
     [[nodiscard]] bool tick_pixel(unsigned line, std::uint8_t control, const Vram& vram,
                                   const PaletteRam& bg, const PaletteRam& obj) noexcept;
     void finish_frame() noexcept;
+
+    [[nodiscard]] bool matches_lcd(const Lcd& lcd) const noexcept;
 
     // Le bloc couvre le rendu en cours et les deux pipelines, hors LCD et VRAM.
     static constexpr std::size_t snapshot_size =

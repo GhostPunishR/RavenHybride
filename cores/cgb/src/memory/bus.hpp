@@ -123,6 +123,11 @@ public:
         return renderer_.import_state(bytes);
     }
 
+    // Composition atomique du PPU ; mémoire vidéo et DMA restent dans leurs propres blocs.
+    static constexpr std::size_t ppu_snapshot_size = 1 + lcd_palette_snapshot_size + renderer_snapshot_size;
+    [[nodiscard]] bool export_ppu_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_ppu_state(std::span<const std::uint8_t> bytes) noexcept;
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

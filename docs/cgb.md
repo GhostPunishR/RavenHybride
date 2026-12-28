@@ -794,3 +794,35 @@ La VRAM et l'OAM appartiennent au bloc mémoire ; le LCD, STAT et les palettes a
 Preuves : cgb_renderer_state vérifie la taille, les refus atomiques des champs, des deux sous-blocs et des pixels invalides, le compteur de trames sur 64 bits, les couleurs RGB555, la sélection OAM, la reprise au dot près sur trois lignes avec sprites superposés et fenêtre, la fin de trame, l'extinction LCD et les accès via le bus sans cycle ni IRQ. Les 38 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Après le durcissement du refus du compteur fenêtre, le test ciblé a été recompilé et rejoué dans les deux configurations ; les autres suites ne font pas appel au nouveau bloc. Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : composition et contrôle de cohérence des blocs PPU (LCD, palettes, rendu), puis APU.
+
+## Composition atomique de l'état PPU v1 (phase 2)
+
+La [CI 52262323170](https://github.com/GhostPunishR/RavenHybride/actions/runs/52262323170) du bloc rendu a réussi sous Windows et Linux et en compilation Android ; macOS reste à confirmer.
+
+`Bus::export_ppu_state` et `import_ppu_state` échangent un bloc fixe de `Bus::ppu_snapshot_size` (46370 octets). Les sous-blocs v1 existants restent inchangés.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-141 | Bloc LCD/STAT et palettes de 141 octets |
+| 142-46369 | Bloc rendu de 46228 octets, comprenant BG/OBJ et framebuffer |
+
+L'import valide le LCD et le moteur de rendu dans des temporaires, puis vérifie leurs invariants croisés. L'import existant de LCD/palettes valide les deux banques de couleurs avant toute mutation. Le rendu validé est finalement affecté, sans appel de tick, de changement LCDC ni de notification HBlank. La ligne STAT est restaurée sans provoquer de front supplémentaire et le bus ne modifie aucun registre IRQ. À l'export, une paire LCD/rendu incohérente est refusée avant d'écrire le bloc.
+
+Contrôles structurels entre les composants :
+
+- LCD éteint : framebuffer blanc, compteur de fenêtre et condition Y réinitialisés ; ancien pipeline conservé.
+- Mode 2 : sélection OAM dans l'ordre des indices déjà parcourus (dot / 2), sans imposer que X ou le fetch de la ligne précédente soient réinitialisés avant start_drawing.
+- Mode 3 : X inférieur à 160, bornes temporelles nécessaires (12 dots de warmup avant le premier pixel et au plus un pixel par dot restant), compteur de fenêtre compatible avec LY, sélection triée par X puis priorité OAM, aucun index de fetch hors des lignes sélectionnées.
+- HBlank : dernier pixel produit, dot au moins 252, compteur de fenêtre compatible avec la ligne achevée, aucun fetch OBJ actif ou sprite visible restant à traiter.
+- VBlank : dernier pixel produit, compteur fenêtre et condition Y réinitialisés, pipeline OBJ achevé ; LY peut lire zéro sur la dernière ligne VBlank.
+
+La sélection ne peut pas contenir deux fois le même index OAM. Un index de fetch avancé au-delà d'un sprite hors écran à droite est également refusé. Ces invariants ne constituent pas une simulation exhaustive de toutes les suites de stalls possibles ou une validation matérielle. Les sous-blocs isolés peuvent toujours être utilisés indépendamment pour les tests : seul le nouveau bloc PPU garantit leur validation croisée.
+
+La mémoire vidéo et OAM résident toujours dans le bloc mémoire, les contrôleurs DMA dans leur bloc, les horloges et IRQ dans leurs blocs respectifs. Aucun état de cartouche, CPU, APU ou hôte ne fait partie du PPU. Le futur état de machine doit restaurer tous les blocs à la même frontière et contrôler les dépendances avec le DMA.
+
+[RavenCore 473eeb0, ppu_state.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/ppu/ppu_state.hpp) consulté pour les contrôles de modes, de progression et du pipeline OBJ. Composition des états RavenHybride sans reprise des champs propres à l'ancien modèle.
+
+Preuves : cgb_ppu_state contrôle les dimensions et versions, les refus atomiques de sous-blocs et de pixels invalides, l'ordre et la priorité OAM, les incompatibilités LCD/rendu, le temps de dessin insuffisant et le HBlank avec OBJ restant, l'export incohérent sans écriture et l'absence de cycle ou IRQ supplémentaire. Le scénario reprend sur un bus distinct dans les quatre modes LCD pendant une trame en vitesse normale et double, avec transfert séparé de la mémoire, des horloges, du DMA et des IRQ, comparaison des frontières et de l'image, puis extinction et redémarrage en cours de dessin. Les 39 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Après les durcissements des contraintes de temps et de fin de fetch OBJ proposés en revue indépendante, le test ciblé a été recompilé et rejoué dans les deux configurations ; les autres suites ne font pas appel au bloc PPU agrégé. Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : états instantanés de l'APU, en commençant par les canaux Pulse, puis Wave, Noise, mixage, filtre et échantillonnage.

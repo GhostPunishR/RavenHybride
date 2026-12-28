@@ -97,6 +97,27 @@ bool Bus::import_lcd_palette_state(std::span<const std::uint8_t> bytes) noexcept
     return true;
 }
 
+bool Bus::export_ppu_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != ppu_snapshot_size || !renderer_.matches_lcd(lcd_)) return false;
+    bytes[0] = 1;
+    return export_lcd_palette_state(bytes.subspan(1, lcd_palette_snapshot_size)) &&
+           export_renderer_state(bytes.last(renderer_snapshot_size));
+}
+
+bool Bus::import_ppu_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != ppu_snapshot_size || bytes[0] != 1) return false;
+    const auto display = bytes.subspan(1, lcd_palette_snapshot_size);
+    Lcd lcd(interrupts_);
+    ScanlineRenderer renderer;
+    if (display[0] != 1 || !lcd.import_state(display.subspan(1, Lcd::snapshot_size)) ||
+        !renderer.import_state(bytes.last(renderer_snapshot_size)) || !renderer.matches_lcd(lcd))
+        return false;
+    // Le sous-bloc LCD/palettes valide les deux palettes avant toute mutation.
+    if (!import_lcd_palette_state(display)) return false;
+    renderer_ = renderer;
+    return true;
+}
+
 std::size_t Bus::wram_offset(std::uint16_t address) const noexcept {
     const auto offset = static_cast<unsigned>(address & 0x1fff);
     if (offset < 0x1000) return offset;

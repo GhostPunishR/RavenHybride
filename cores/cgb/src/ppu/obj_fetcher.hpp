@@ -24,6 +24,8 @@ public:
                               const BgFetcher::Vram& vram) noexcept;
     [[nodiscard]] BgFetcher::Pixel pop() noexcept;
 
+    [[nodiscard]] bool matches_scan(unsigned scanned, bool sorted, bool complete) const noexcept;
+
     // Les slots de FIFO sont exportés dans leur ordre de consommation.
     static constexpr std::size_t snapshot_size = 10 + 5 * 10 + 3 * 8;
     [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;

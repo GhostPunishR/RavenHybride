@@ -86,6 +86,28 @@ BgFetcher::Pixel ObjFetcher::pop() noexcept {
     return pixel;
 }
 
+bool ObjFetcher::matches_scan(unsigned scanned, bool sorted, bool complete) const noexcept {
+    if (count_ > scanned || (sorted && (next_ > count_ || (busy_ && next_ >= count_))) ||
+        (complete && busy_)) return false;
+    if (sorted && next_ != 0 && rows_[next_ - 1].x >= 168) return false;
+    if (complete && next_ < count_ && rows_[next_].x < 168) return false;
+    std::uint64_t seen = 0;
+    for (unsigned i = 0; i < count_; ++i) {
+        const auto& row = rows_[i];
+        if (row.priority >= scanned || row.priority >= 40) return false;
+        const auto bit = std::uint64_t{1} << row.priority;
+        if ((seen & bit) != 0) return false;
+        seen |= bit;
+        if (i == 0) continue;
+        const auto& previous = rows_[i - 1];
+        // En mode 2, l'ordre est celui d'OAM ; en mode 3, celui du déclenchement par X.
+        if (sorted && previous.x != row.x) {
+            if (previous.x > row.x) return false;
+        } else if (previous.priority >= row.priority) return false;
+    }
+    return true;
+}
+
 bool ObjFetcher::export_state(std::span<std::uint8_t> bytes) const noexcept {
     if (bytes.size() != snapshot_size) return false;
     bytes[0] = 1;

@@ -1,4 +1,7 @@
 #include "ppu/scanline_renderer.hpp"
+#include "ppu/lcd.hpp"
+
+#include <algorithm>
 
 namespace ravenhybride::cgb {
 
@@ -126,6 +129,32 @@ bool ScanlineRenderer::tick_pixel(unsigned line, std::uint8_t control, const Vra
     if (++x_ != width) return false;
     if (window_active_) ++window_line_;
     return true;
+}
+
+bool ScanlineRenderer::matches_lcd(const Lcd& lcd) const noexcept {
+    if (!lcd.enabled()) {
+        // LCD éteint : image et condition Y réinitialisées, ancien pipeline conservé.
+        return window_line_ == 0 && !window_y_match_ &&
+               std::ranges::all_of(pixels_, [](auto pixel) { return pixel == 0x7fff; });
+    }
+    switch (lcd.mode()) {
+    case Lcd::Mode::oam:
+        // Avant start_drawing(), X et le pipeline OBJ peuvent appartenir à l'ancienne ligne.
+        return window_line_ <= lcd.ly() && objects_.matches_scan(lcd.dot() / 2, false, false);
+    case Lcd::Mode::drawing:
+        return x_ < width && (x_ == 0 || x_ + 12 <= lcd.dot() - 80) &&
+               width - x_ <= 456 - lcd.dot() && window_line_ <= lcd.ly() &&
+               objects_.matches_scan(40, true, false);
+    case Lcd::Mode::hblank:
+        return x_ == width && lcd.dot() >= 80 + 12 + width &&
+               window_line_ <= static_cast<unsigned>(lcd.ly()) + (window_active_ ? 1u : 0u) &&
+               objects_.matches_scan(40, true, true);
+    case Lcd::Mode::vblank:
+        // LY peut déjà lire zéro sur la dernière ligne VBlank.
+        return x_ == width && window_line_ == 0 && !window_y_match_ &&
+               objects_.matches_scan(40, true, true);
+    }
+    return false;
 }
 
 bool ScanlineRenderer::export_state(std::span<std::uint8_t> bytes) const noexcept {
