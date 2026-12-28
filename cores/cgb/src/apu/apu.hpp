@@ -7,6 +7,10 @@
 #include "apu/stereo_sampler.hpp"
 #include "apu/wave_channel.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
 namespace ravenhybride::cgb {
 
 class Apu {
@@ -29,6 +33,12 @@ public:
     [[nodiscard]] std::uint64_t dropped_audio_samples() const noexcept { return sampler_.dropped(); }
     void tick(unsigned dots) noexcept;
     void clock_divider_falling_edge() noexcept;
+
+    // Commandes, séquenceur et générateurs, hors filtre et échantillonneur.
+    static constexpr std::size_t digital_snapshot_size =
+        5 + 2 * PulseChannel::snapshot_size + WaveChannel::snapshot_size + NoiseChannel::snapshot_size;
+    [[nodiscard]] bool export_digital_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_digital_state(std::span<const std::uint8_t> bytes) noexcept;
 
 private:
     void power_down() noexcept;

@@ -914,3 +914,32 @@ Les quatre générateurs numériques disposent désormais de leurs blocs individ
 Preuves : cgb_noise_state contrôle le format et les refus atomiques, le timer maximal de démarrage et de retrigger, les écritures NR43 en cours de période, les décalages gelés 14/15, le verrouillage et son déblocage par trigger. Un oracle XOR complémentaire vérifie les quinze bits à chaque reprise avant un top sur 32767 pas en mode long et 254 en mode court. Les tests contrôlent aussi les tops de longueur/enveloppe, le volume nul, la coupure du DAC et 5000 opérations déterministes avec restauration. Les 42 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané des commandes de mixage NR50/NR51 et de l'alimentation/séquenceur DIV-APU, puis filtre et échantillonnage.
+
+## État instantané APU numérique v1 (phase 2)
+
+La [CI 52266635378](https://github.com/GhostPunishR/RavenHybride/actions/runs/52266635378) du bloc Noise est verte sur les quatre cibles (Android : compilation).
+
+`Apu::export_digital_state` et `import_digital_state` échangent un bloc fixe de `digital_snapshot_size` (93 octets). Le bus expose les mêmes octets via `export_apu_digital_state` et `import_apu_digital_state`. Les commandes et les quatre générateurs sont réunis afin d'éviter de restaurer un NR52 incompatible avec l'état des canaux.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-2 | NR50 et NR51 bruts, incluant les bits VIN sans source externe |
+| 3 | Prochaine étape DIV-APU (0 à 7) |
+| 4 | Bit 0 : APU alimenté ; bit 1 : prochain front DIV ignoré |
+| 5-25 | Bloc Pulse 1 v1 de 21 octets |
+| 26-46 | Bloc Pulse 2 v1 de 21 octets |
+| 47-75 | Bloc Wave v1 de 29 octets |
+| 76-92 | Bloc Noise v1 de 17 octets |
+
+Les bits d'activité de NR52 et les niveaux bruts du mixage sont déduits des canaux, sans sérialiser de valeurs dérivées. Le front ignoré peut être armé seulement lorsque l'APU est alimenté et à l'étape zéro : c'est le cas d'un allumage pendant la partie haute du signal DIV-APU. Il est consommé par l'horloge suivante sans avancer la phase.
+
+L'import valide les bornes, drapeaux et sous-blocs dans des temporaires. Hors tension, NR50, NR51 et la phase doivent être nuls, le front ignoré désarmé et les quatre générateurs dans leur état de reset canonique, sauf la RAM d'onde qui reste libre. Cette vérification utilise les encodages des canaux réinitialisés, sans supposer que le simple bit actif à zéro suffit. Les écritures Wave hors tension restent autorisées. Tous les contrôles précèdent l'affectation des champs. La restauration n'appelle ni power_down, ni trigger, ni clock_divider_falling_edge, ni prime du filtre.
+
+La phase réelle du DIV et la vitesse CPU appartiennent au bloc horloges du bus, à restaurer à la même frontière pour une reprise de machine. Les charges du filtre passe-haut et l'intégration/fifo de sortie restent dans leurs composants respectifs : ce bloc numérique ne les modifie pas. Il ne garantit donc pas à lui seul la reprise exacte de la sortie audio filtrée, ni la cohérence globale avec DIV ; la composition complète reste ouverte.
+
+[RavenCore 473eeb0, apu.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/apu/apu.hpp) consulté pour les champs d'alimentation, NR50/NR51, séquenceur, front ignoré et quatre canaux. Format original composé des sous-blocs RavenHybride, sans reprise du codec ou des accumulateurs de RavenCore.
+
+Preuves : cgb_apu_digital_state contrôle les octets du format, les quatre sous-blocs, les refus atomiques de champs et d'états hors tension incohérents, la RAM Wave conservée et le post-boot. Il restaure le front ignoré et compare le mixage brut, les registres et PCM12/34 après les huit phases répétées du séquenceur. Un test préserve la charge, les pertes, les échantillons déjà produits et l'intégration partielle lors d'un aller-retour numérique. Le test bus restaure les horloges séparément en vitesse normale et double, puis vérifie la consommation du front ignoré au reset DIV, le top naturel, les sorties et l'absence de cycle ou IRQ supplémentaire à l'import. Les 43 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe aussi avec une pile limitée à 1 Mio (fonction bus_boundary : 260816 octets selon GCC). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané du filtre passe-haut stéréo, puis échantillonneur et composition complète de l'APU.

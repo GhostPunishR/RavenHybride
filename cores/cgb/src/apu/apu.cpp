@@ -1,10 +1,23 @@
 #include "apu/apu.hpp"
 
+#include <algorithm>
+#include <array>
+
 namespace ravenhybride::cgb {
 
 namespace {
 constexpr auto pulse_register(std::uint16_t address, std::uint16_t base) noexcept {
     return static_cast<PulseChannel::Register>(address - base);
+}
+constexpr std::size_t pulse1_offset = 5;
+constexpr std::size_t pulse2_offset = pulse1_offset + PulseChannel::snapshot_size;
+constexpr std::size_t wave_offset = pulse2_offset + PulseChannel::snapshot_size;
+constexpr std::size_t noise_offset = wave_offset + WaveChannel::snapshot_size;
+
+template <typename Channel>
+bool matches_state(const Channel& channel, std::span<const std::uint8_t> bytes) noexcept {
+    std::array<std::uint8_t, Channel::snapshot_size> canonical{};
+    return channel.export_state(canonical) && std::ranges::equal(canonical, bytes);
 }
 } // namespace
 
@@ -146,6 +159,54 @@ void Apu::clock_divider_falling_edge() noexcept {
         noise_.clock_envelope();
     }
     next_step_ = (next_step_ + 1u) & 7u;
+}
+
+bool Apu::export_digital_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != digital_snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = nr50_;
+    bytes[2] = nr51_;
+    bytes[3] = static_cast<std::uint8_t>(next_step_);
+    bytes[4] = static_cast<std::uint8_t>((powered_ ? 1u : 0u) | (skip_edge_ ? 2u : 0u));
+    return pulse1_.export_state(bytes.subspan(pulse1_offset, PulseChannel::snapshot_size)) &&
+           pulse2_.export_state(bytes.subspan(pulse2_offset, PulseChannel::snapshot_size)) &&
+           wave_.export_state(bytes.subspan(wave_offset, WaveChannel::snapshot_size)) &&
+           noise_.export_state(bytes.subspan(noise_offset, NoiseChannel::snapshot_size));
+}
+
+bool Apu::import_digital_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != digital_snapshot_size || bytes[0] != 1 || bytes[3] > 7 || bytes[4] > 3)
+        return false;
+    const bool powered = (bytes[4] & 1u) != 0, skip = (bytes[4] & 2u) != 0;
+    if ((skip && (!powered || bytes[3] != 0)) ||
+        (!powered && (bytes[1] != 0 || bytes[2] != 0 || bytes[3] != 0))) return false;
+
+    const auto p1_bytes = bytes.subspan(pulse1_offset, PulseChannel::snapshot_size);
+    const auto p2_bytes = bytes.subspan(pulse2_offset, PulseChannel::snapshot_size);
+    const auto wave_bytes = bytes.subspan(wave_offset, WaveChannel::snapshot_size);
+    const auto noise_bytes = bytes.subspan(noise_offset, NoiseChannel::snapshot_size);
+    PulseChannel p1(true), p2(false);
+    WaveChannel wave;
+    NoiseChannel noise;
+    if (!p1.import_state(p1_bytes) || !p2.import_state(p2_bytes) ||
+        !wave.import_state(wave_bytes) || !noise.import_state(noise_bytes)) return false;
+    if (!powered) {
+        // NR52 éteint réinitialise tous les générateurs, sauf la RAM d'onde.
+        auto reset_wave = wave;
+        reset_wave.reset();
+        if (!matches_state(PulseChannel{true}, p1_bytes) || !matches_state(PulseChannel{false}, p2_bytes) ||
+            !matches_state(reset_wave, wave_bytes) || !matches_state(NoiseChannel{}, noise_bytes)) return false;
+    }
+    pulse1_ = p1;
+    pulse2_ = p2;
+    wave_ = wave;
+    noise_ = noise;
+    nr50_ = bytes[1];
+    nr51_ = bytes[2];
+    next_step_ = bytes[3];
+    powered_ = powered;
+    skip_edge_ = skip;
+    return true;
 }
 
 } // namespace ravenhybride::cgb

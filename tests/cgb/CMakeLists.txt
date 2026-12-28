@@ -165,3 +165,7 @@ add_test(NAME cgb_wave_state COMMAND cgb_wave_state_test)
 add_executable(cgb_noise_state_test noise_state_test.cpp)
 target_link_libraries(cgb_noise_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_noise_state COMMAND cgb_noise_state_test)
+
+add_executable(cgb_apu_digital_state_test apu_digital_state_test.cpp)
+target_link_libraries(cgb_apu_digital_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_apu_digital_state COMMAND cgb_apu_digital_state_test)
