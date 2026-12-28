@@ -943,3 +943,25 @@ La phase réelle du DIV et la vitesse CPU appartiennent au bloc horloges du bus,
 Preuves : cgb_apu_digital_state contrôle les octets du format, les quatre sous-blocs, les refus atomiques de champs et d'états hors tension incohérents, la RAM Wave conservée et le post-boot. Il restaure le front ignoré et compare le mixage brut, les registres et PCM12/34 après les huit phases répétées du séquenceur. Un test préserve la charge, les pertes, les échantillons déjà produits et l'intégration partielle lors d'un aller-retour numérique. Le test bus restaure les horloges séparément en vitesse normale et double, puis vérifie la consommation du front ignoré au reset DIV, le top naturel, les sorties et l'absence de cycle ou IRQ supplémentaire à l'import. Les 43 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe aussi avec une pile limitée à 1 Mio (fonction bus_boundary : 260816 octets selon GCC). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané du filtre passe-haut stéréo, puis échantillonneur et composition complète de l'APU.
+
+## État instantané du filtre passe-haut stéréo v1 (phase 2)
+
+La [CI 52267979138](https://github.com/GhostPunishR/RavenHybride/actions/runs/52267979138) du bloc APU numérique est verte sur Linux, Windows, macOS et Android (compilation).
+
+`HighPassFilter::export_state` et `import_state` échangent un bloc de `snapshot_size` (17 octets), exposé sans effet temporel par `Apu::export_filter_state` / `import_filter_state` et `Bus::export_apu_filter_state` / `import_apu_filter_state`.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-8 | Charge gauche signée Q24, complément à deux, little-endian |
+| 9-16 | Charge droite signée Q24, complément à deux, little-endian |
+
+Les deux charges sont indépendantes et limitées à [-480 * 2^24, +480 * 2^24] : le niveau brut du mixeur est borné à +/-480 et le filtre converge vers ce niveau sans dépasser ses bornes. La sortie filtrée peut atteindre +/-960 * 2^24 lors d'un changement de polarité. Le produit par le coefficient de charge 17734 reste très inférieur à la limite du type int64. La version, la taille et les deux bornes sont vérifiées avant d'affecter la charge ; les bits fractionnaires sont conservés sans arrondi.
+
+La connexion du filtre dépend des DAC, non du bloc de charge. Il est donc valide de restaurer une charge non nulle hors tension ; elle est conservée jusqu'à la reconnexion. L'import n'appelle ni prime, ni tick, ni écriture de registre. Le bloc numérique et la FIFO, la phase et la somme partielles de l'échantillonneur ne sont pas modifiés. Le filtre ne sérialise ni le coefficient fixe ni la sortie filtrée dérivée. Aucun codec externe ou code RavenCore importé.
+
+Preuves : cgb_hpf_state vérifie le format signé aux bornes, les fractions, les tailles et versions invalides, les deux charges hors limites (y compris INT64_MIN/MAX) et l'atomicité des refus. La reprise sur 4096 dots d'entrée variable compare chaque sortie et chaque charge. Le test APU restaure une charge hors tension, vérifie sa conservation et la reconnexion, puis contrôle une FIFO pleine, les pertes et l'intégration partielle lors d'un aller-retour du filtre. Les accès via bus ne modifient ni les cycles ni les IRQ en vitesse normale et double.
+
+Les 44 suites passent avec GCC 14.2.0 en C++26, avec -Wall -Wextra -Wpedantic -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Les sources du cœur et le nouveau test passent aussi la vérification syntaxique avec -Wconversion -Wsign-conversion -Werror. Le nouveau test en O0 passe avec une pile limitée à 1 Mio (bus_boundary : 146720 octets, apu_boundary : 100224 octets selon GCC). La sonde ROM locale produit des sorties identiques en configurations stricte et instrumentée sur 14 scénarios synthétiques (ROM-only, MBC1, MBC2, MBC3, MBC3 RTC, MBC5 et rumble, avec les deux profils de démarrage, 4000 steps chacun). Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané de l'échantillonneur stéréo, puis composition complète de l'APU.

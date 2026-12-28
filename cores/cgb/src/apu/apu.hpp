@@ -40,6 +40,14 @@ public:
     [[nodiscard]] bool export_digital_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_digital_state(std::span<const std::uint8_t> bytes) noexcept;
 
+    static constexpr std::size_t filter_snapshot_size = HighPassFilter::snapshot_size;
+    [[nodiscard]] bool export_filter_state(std::span<std::uint8_t> bytes) const noexcept {
+        return filter_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_filter_state(std::span<const std::uint8_t> bytes) noexcept {
+        return filter_.import_state(bytes);
+    }
+
 private:
     void power_down() noexcept;
     [[nodiscard]] bool any_dac_enabled() const noexcept;
