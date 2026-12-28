@@ -884,3 +884,33 @@ L'import refuse les tailles, versions et drapeaux inconnus, les valeurs hors des
 Preuves : cgb_wave_state vérifie les octets du format, la longueur 256, les refus atomiques de tailles et de champs, la différence entre RAM physique, alias et tampon, le trigger et son délai résiduel, le bouclage des 32 échantillons, le mute, le délai maximal malgré une écriture de fréquence, l'expiration et la recharge courte à 255, la coupure du DAC et le reset conservant la RAM. Un scénario déterministe restaure avant 5000 opérations et compare l'état, les registres et la sortie numérique. Les 41 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané du canal Noise (CH4), puis mixage, filtre et échantillonnage.
+
+## État instantané Noise v1 (phase 2)
+
+La [CI 52265624651](https://github.com/GhostPunishR/RavenHybride/actions/runs/52265624651) du bloc Wave a réussi sur Windows et Linux et en compilation Android ; macOS reste à confirmer.
+
+`NoiseChannel::export_state` et `import_state` échangent un bloc fixe de `snapshot_size` (17 octets).
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1 | Canal actif (0 ou 1) |
+| 2 | NR43 brut (diviseur, largeur et décalage) |
+| 3-4 | LFSR uint16 little-endian (0 à 7FFF hexadécimal) |
+| 5-8 | Timer résiduel uint32 little-endian (1 à 3670024 dots) |
+| 9-12 | Bloc longueur v1 de 4 octets (borne 64) |
+| 13-16 | Bloc enveloppe v1 de 4 octets |
+
+Le DAC est déduit du registre d'enveloppe, sans bit d'état dupliqué. Le LFSR est sauvegardé intégralement sur quinze bits, même en mode court : les bits hauts sont toujours mémorisés dans le modèle actuel. La représentation directe XNOR admet zéro après trigger et 7FFF lors d'un verrouillage du mode court. Les décalages 14 et 15 rechargent le timer mais ne cadencent pas le LFSR ; ils ne sont pas normalisés vers un autre réglage.
+
+Le timer maximal vaut 112 x 2^15 + 8 = 3670024 dots, en incluant le délai de redéclenchement. Une écriture NR43 peut changer la période sans recharger le timer courant ni réinitialiser le LFSR. L'import conserve donc le timer résiduel indépendamment de la période déduite des bits de NR43.
+
+L'import refuse les tailles, versions et drapeaux inconnus, un LFSR dépassant quinze bits, les timers nuls ou hors borne, les sous-blocs de compteurs invalides et un canal actif sans DAC, sans longueur restante ou sans enveloppe démarrée. La coupure du DAC ou l'expiration de longueur laisse le LFSR et le volume interne mémorisés ; ces états sont autorisés. Les deux compteurs sont restaurés dans des temporaires avant toute mutation. La restauration n'appelle ni trigger ni top de séquenceur et ne produit aucun échantillon.
+
+Les quatre générateurs numériques disposent désormais de leurs blocs individuels. NR50/NR51, NR52, la phase DIV-APU, le filtre et l'échantillonneur restent à sauvegarder avant la composition atomique de l'état APU complet.
+
+[RavenCore 473eeb0, noise_channel.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/apu/noise_channel.hpp) consulté pour les champs de longueur, enveloppe, diviseur, largeur, décalage, LFSR et timer. Format adapté au générateur XNOR de RavenHybride, sans reprise de l'accumulateur ni du codec de RavenCore.
+
+Preuves : cgb_noise_state contrôle le format et les refus atomiques, le timer maximal de démarrage et de retrigger, les écritures NR43 en cours de période, les décalages gelés 14/15, le verrouillage et son déblocage par trigger. Un oracle XOR complémentaire vérifie les quinze bits à chaque reprise avant un top sur 32767 pas en mode long et 254 en mode court. Les tests contrôlent aussi les tops de longueur/enveloppe, le volume nul, la coupure du DAC et 5000 opérations déterministes avec restauration. Les 42 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané des commandes de mixage NR50/NR51 et de l'alimentation/séquenceur DIV-APU, puis filtre et échantillonnage.

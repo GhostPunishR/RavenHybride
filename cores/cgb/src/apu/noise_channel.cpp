@@ -66,4 +66,42 @@ std::uint8_t NoiseChannel::output() const noexcept {
     return active_ && (lfsr_ & 1u) != 0 ? envelope_.volume() : 0;
 }
 
+bool NoiseChannel::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = active_ ? 1 : 0;
+    bytes[2] = polynomial_;
+    bytes[3] = static_cast<std::uint8_t>(lfsr_);
+    bytes[4] = static_cast<std::uint8_t>(lfsr_ >> 8);
+    for (unsigned i = 0; i < 4; ++i)
+        bytes[5 + i] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(timer_) >> (8u * i));
+    return length_.export_state(bytes.subspan(9, LengthCounter::snapshot_size)) &&
+           envelope_.export_state(bytes.last(VolumeEnvelope::snapshot_size));
+}
+
+bool NoiseChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[1] > 1 || bytes[4] > 0x7f)
+        return false;
+    const bool active = bytes[1] != 0;
+    std::uint32_t timer = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        timer |= static_cast<std::uint32_t>(bytes[5 + i]) << (8u * i);
+    // La période maximale est 112 << 15, augmentée de huit dots au retrigger.
+    // NR43 peut changer sans recharger le timer ni modifier les quinze bits du LFSR.
+    if (timer == 0 || timer > (112u << 15u) + 8u) return false;
+    LengthCounter length;
+    VolumeEnvelope envelope;
+    if (!length.import_state(bytes.subspan(9, LengthCounter::snapshot_size), 64) ||
+        !envelope.import_state(bytes.last(VolumeEnvelope::snapshot_size)) ||
+        (active && (!envelope.dac_enabled() || !envelope.started() || length.remaining() == 0)))
+        return false;
+    length_ = length;
+    envelope_ = envelope;
+    active_ = active;
+    polynomial_ = bytes[2];
+    lfsr_ = static_cast<std::uint16_t>(bytes[3] | (static_cast<unsigned>(bytes[4]) << 8u));
+    timer_ = timer;
+    return true;
+}
+
 } // namespace ravenhybride::cgb
