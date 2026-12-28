@@ -83,6 +83,7 @@ Cartridge::Cartridge(std::span<const std::uint8_t> image, ImageKind kind) : imag
         battery_ = layout.battery;
     }
     rom_.assign(image.begin(), image.end());
+    for (const auto byte : rom_) rom_fingerprint_ = (rom_fingerprint_ ^ byte) * 1099511628211ull;
 }
 
 std::optional<std::size_t> Cartridge::ram_offset(std::uint16_t address) const noexcept {

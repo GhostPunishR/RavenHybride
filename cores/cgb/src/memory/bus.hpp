@@ -160,6 +160,14 @@ public:
         return apu_.import_state(bytes);
     }
 
+    // État du bus et de ses périphériques, hors CPU. La ROM doit déjà être chargée.
+    static constexpr std::size_t fixed_snapshot_size = 10 + InterruptController::snapshot_size +
+        memory_snapshot_size + clock_snapshot_size + dma_snapshot_size + joypad_snapshot_size +
+        ppu_snapshot_size + apu_snapshot_size;
+    [[nodiscard]] std::size_t snapshot_size() const noexcept { return fixed_snapshot_size + cartridge_snapshot_size(); }
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

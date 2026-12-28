@@ -1016,3 +1016,37 @@ Preuves : cgb_apu_state vérifie la composition octet par octet des trois codecs
 Les 46 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (format_and_rejections : 315040 octets, continuation : 231920 octets, bus_boundary : 477232 octets selon GCC). Les 14 scénarios de sonde ROM locale produisent les mêmes résultats que la tranche précédente et entre configurations stricte et instrumentée. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : composition des blocs d'état du bus, puis état complet CPU/bus.
+
+## État instantané du bus CGB v1 (phase 2)
+
+La [CI 52374307029](https://github.com/GhostPunishR/RavenHybride/actions/runs/52374307029) du bloc APU complet est verte sur les quatre cibles (Android : compilation).
+
+`Bus::export_state` et `import_state` composent une enveloppe de `snapshot_size()` octets : partie fixe de 112399 octets et bloc cartouche de taille variable. Le CPU reste indépendant.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1 | Profil de démarrage (0 test, 1 post-boot) |
+| 2-9 | Empreinte de ROM FNV-1a 64 bits, little-endian |
+| 10-12 | Bloc IRQ v1 |
+| 13-49454 | Bloc RAM et sélecteurs v1 |
+| 49455-49481 | Bloc horloges/timer v1 |
+| 49482-49498 | Bloc DMA v1 |
+| 49499-49502 | Bloc JOYP v1 |
+| 49503-95872 | Bloc PPU complet v1 |
+| 95873-112398 | Bloc APU complet v1 |
+| 112399-fin | Bloc cartouche v1, selon la géométrie |
+
+La ROM n'est ni persistée ni recopée pendant l'import. L'empreinte FNV-1a est calculée une fois au chargement ; elle détecte les incompatibilités accidentelles entre images, sans constituer une authentification cryptographique. Le profil de démarrage et le type/géométrie de cartouche doivent également correspondre.
+
+Les codecs existants sont réutilisés. Les contrôleurs et périphériques sont décodés dans des temporaires reliés à un contrôleur IRQ local. Les en-têtes mémoire et horloges sont vérifiés par les mêmes fonctions que les imports unitaires. Après ces validations, le codec atomique de cartouche est la dernière opération pouvant refuser les données. Les affectations et les imports déjà validés conservent les références IRQ du bus réel, sans allocation, front d'interruption ou avance du temps. IE/IF sont restaurés en dernier.
+
+L'enveloppe contrôle la cohérence LCD/rendu et la phase audio (dots * 48000 modulo 4194304). Un front DIV-APU ignoré exige le bit DIV haut, et une transition KEY1 en cours exige DIV entièrement nul puisque la pause du CPU commence par son reset. La réduction modulo 4194304 avant multiplication évite le débordement, même si le compteur de dots revient à zéro modulo 2^64. L'export refuse une composition incohérente avant d'écrire. Les imports unitaires restent indépendants pour les tests locaux.
+
+Limite : les prédicats du PPU contrôlent les frontières et la structure, pas toute l'atteignabilité d'un pipeline fabriqué. Par exemple, une ligne 143 en dessin à dot 454 avec X=158 et une FIFO BG vide au début de la lecture de tuile peut encore satisfaire le contrôle de progression, mais ne peut finir ses deux pixels avant VBlank. Ce cas préexistant a été identifié en revue et reproduit avec une sonde synthétique locale : l'import réussit, puis l'export suivant échoue après un M-cycle ; renforcer les contrôles du pipeline avant la composition CPU/bus reste nécessaire. La validation de cette tranche porte sur les états produits par l'exécution et les incohérences contrôlées, pas sur une preuve exhaustive de tous les octets possibles.
+
+Preuves : cgb_bus_state contrôle les tailles, versions, ordre et empreinte de l'enveloppe, le rejet d'une ROM différente à géométrie égale, le profil post-boot, les refus atomiques de chacun des blocs et du contrôleur cartouche final. Il couvre les tailles variables MBC1/MBC2/MBC3 RTC/MBC5 rumble, la phase audio incompatible, le front DIV ignoré incohérent, le DIV non nul pendant KEY1 et la reprise pendant le changement de vitesse. Deux relectures d'une trame avec dessin, OAM DMA et HDMA simultanément en cours comparent la RAM, le RTC, les IRQ, les états intermédiaires, le framebuffer et les échantillons, en vitesse normale et double.
+
+Les 47 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (identity : 341024 octets, continuation : 260384 octets, format_and_rejections : 228016 octets selon GCC). Les 14 scénarios de sonde ROM locale sont identiques à la référence et entre configurations stricte et instrumentée. Revue indépendante : incohérence KEY1 corrigée puis relue, limite PPU préexistante documentée. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : renforcer la validation du pipeline PPU en fin de ligne, puis composition atomique CPU/bus.

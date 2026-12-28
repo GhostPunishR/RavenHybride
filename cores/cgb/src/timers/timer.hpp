@@ -27,6 +27,7 @@ public:
         set_divider(static_cast<std::uint16_t>(divider_ + 4));
     }
 
+    [[nodiscard]] bool divider_is_zero() const noexcept { return divider_ == 0; }
     [[nodiscard]] std::uint8_t read_div() const noexcept { return static_cast<std::uint8_t>(divider_ >> 8); }
     [[nodiscard]] std::uint8_t read_tima() const noexcept { return tima_; }
     [[nodiscard]] std::uint8_t read_tma() const noexcept { return tma_; }

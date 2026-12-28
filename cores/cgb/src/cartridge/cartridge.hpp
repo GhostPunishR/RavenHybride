@@ -44,6 +44,7 @@ public:
     [[nodiscard]] bool import_battery_rtc(std::span<const std::uint8_t> input) noexcept;
 
     // Etat instantané v1, distinct de la persistance batterie. Même géométrie exigée.
+    [[nodiscard]] std::uint64_t rom_fingerprint() const noexcept { return rom_fingerprint_; }
     [[nodiscard]] std::size_t snapshot_size() const noexcept;
     [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
@@ -57,6 +58,7 @@ private:
     std::variant<std::monostate, Mbc1, Mbc2, Mbc3, Mbc5> controller_;
     ImageKind image_kind_;
     bool battery_{};
+    std::uint64_t rom_fingerprint_{14695981039346656037ull};
 };
 
 } // namespace ravenhybride::cgb

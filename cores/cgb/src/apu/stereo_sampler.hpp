@@ -47,6 +47,11 @@ public:
 
     [[nodiscard]] std::uint64_t dropped() const noexcept { return dropped_; }
 
+    [[nodiscard]] bool matches_dots(std::uint64_t dots) const noexcept {
+        constexpr auto clock = static_cast<std::uint64_t>(dot_rate);
+        return static_cast<std::uint64_t>(phase_) == (dots % clock) * static_cast<std::uint64_t>(sample_rate) % clock;
+    }
+
     static constexpr std::size_t snapshot_size = 31 + 16 * capacity;
     [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept {
         if (bytes.size() != snapshot_size) return false;

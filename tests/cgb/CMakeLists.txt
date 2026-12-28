@@ -181,3 +181,7 @@ add_test(NAME cgb_sampler_state COMMAND cgb_sampler_state_test)
 add_executable(cgb_apu_state_test apu_state_test.cpp)
 target_link_libraries(cgb_apu_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_apu_state COMMAND cgb_apu_state_test)
+
+add_executable(cgb_bus_state_test bus_state_test.cpp)
+target_link_libraries(cgb_bus_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_bus_state COMMAND cgb_bus_state_test)

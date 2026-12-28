@@ -56,6 +56,10 @@ public:
         return sampler_.import_state(bytes);
     }
 
+    [[nodiscard]] bool matches_clock(std::uint64_t dots, bool divider_high) const noexcept {
+        return (!skip_edge_ || divider_high) && sampler_.matches_dots(dots);
+    }
+
     // Composition atomique des trois blocs audio, hors horloges du bus.
     static constexpr std::size_t snapshot_size = 1 + digital_snapshot_size + filter_snapshot_size + sampler_snapshot_size;
     [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;

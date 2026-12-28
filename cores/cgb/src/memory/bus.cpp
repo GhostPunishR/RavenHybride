@@ -5,6 +5,59 @@
 
 namespace ravenhybride::cgb {
 
+namespace {
+constexpr std::size_t irq_offset = 10;
+constexpr std::size_t memory_offset = irq_offset + InterruptController::snapshot_size;
+constexpr std::size_t clock_offset = memory_offset + Bus::memory_snapshot_size;
+constexpr std::size_t dma_offset = clock_offset + Bus::clock_snapshot_size;
+constexpr std::size_t joypad_offset = dma_offset + Bus::dma_snapshot_size;
+constexpr std::size_t ppu_offset = joypad_offset + Bus::joypad_snapshot_size;
+constexpr std::size_t apu_offset = ppu_offset + Bus::ppu_snapshot_size;
+static_assert(apu_offset + Bus::apu_snapshot_size == Bus::fixed_snapshot_size);
+
+std::uint64_t read_u64(std::span<const std::uint8_t> bytes) noexcept {
+    std::uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i) value |= static_cast<std::uint64_t>(bytes[i]) << (8u * i);
+    return value;
+}
+
+bool valid_memory(std::span<const std::uint8_t> bytes) noexcept {
+    return bytes.size() == Bus::memory_snapshot_size && bytes[0] == 1 && bytes[1] <= 7 && bytes[2] <= 1;
+}
+
+bool decode_dma(std::span<const std::uint8_t> bytes, OamDma& oam, VramDma& vram) noexcept {
+    return bytes.size() == Bus::dma_snapshot_size && bytes[0] == 1 &&
+           oam.import_state(bytes.subspan(1, OamDma::snapshot_size)) &&
+           vram.import_state(bytes.subspan(1 + OamDma::snapshot_size));
+}
+
+bool decode_display(std::span<const std::uint8_t> bytes, Lcd& lcd, PaletteRam& bg, PaletteRam& obj) noexcept {
+    return bytes.size() == Bus::lcd_palette_snapshot_size && bytes[0] == 1 &&
+           bg.import_state(bytes.subspan(1 + Lcd::snapshot_size, PaletteRam::snapshot_size)) &&
+           obj.import_state(bytes.last(PaletteRam::snapshot_size)) &&
+           lcd.import_state(bytes.subspan(1, Lcd::snapshot_size));
+}
+
+bool decode_ppu(std::span<const std::uint8_t> bytes, Lcd& lcd, PaletteRam& bg, PaletteRam& obj,
+                ScanlineRenderer& renderer) noexcept {
+    return bytes.size() == Bus::ppu_snapshot_size && bytes[0] == 1 &&
+           decode_display(bytes.subspan(1, Bus::lcd_palette_snapshot_size), lcd, bg, obj) &&
+           renderer.import_state(bytes.last(Bus::renderer_snapshot_size)) && renderer.matches_lcd(lcd);
+}
+
+unsigned switch_remaining(std::span<const std::uint8_t> bytes) noexcept {
+    return static_cast<unsigned>(bytes[17]) | (static_cast<unsigned>(bytes[18]) << 8);
+}
+
+bool valid_clock(std::span<const std::uint8_t> bytes, unsigned max_switch_periods, Timer& timer) noexcept {
+    if (bytes.size() != Bus::clock_snapshot_size || bytes[0] != 1 || bytes[19] > 3 ||
+        (bytes[9] & 1u) != 0) return false;
+    const auto remaining = switch_remaining(bytes);
+    return remaining <= max_switch_periods && (remaining == 0 || (bytes[19] & 2u) == 0) &&
+           timer.import_state(bytes.subspan(20));
+}
+} // namespace
+
 Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Cartridge::ImageKind kind,
          BootProfile profile)
     : cartridge_(rom, kind), boot_profile_(profile), interrupts_(interrupts), joypad_(interrupts),
@@ -40,8 +93,7 @@ bool Bus::export_memory_state(std::span<std::uint8_t> bytes) const noexcept {
 }
 
 bool Bus::import_memory_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != memory_snapshot_size || bytes[0] != 1 ||
-        bytes[1] > 7 || bytes[2] > 1) return false;
+    if (!valid_memory(bytes)) return false;
     svbk_ = bytes[1];
     vbk_ = bytes[2];
     auto in = bytes.subspan(3);
@@ -65,12 +117,9 @@ bool Bus::export_dma_state(std::span<std::uint8_t> bytes) const noexcept {
 }
 
 bool Bus::import_dma_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != dma_snapshot_size || bytes[0] != 1) return false;
-    // Deux petits états temporaires garantissent un refus atomique des deux DMA.
-    auto oam = oam_dma_;
-    auto vram = vram_dma_;
-    if (!oam.import_state(bytes.subspan(1, OamDma::snapshot_size)) ||
-        !vram.import_state(bytes.subspan(1 + OamDma::snapshot_size))) return false;
+    OamDma oam;
+    VramDma vram;
+    if (!decode_dma(bytes, oam, vram)) return false;
     oam_dma_ = oam;
     vram_dma_ = vram;
     return true;
@@ -85,13 +134,8 @@ bool Bus::export_lcd_palette_state(std::span<std::uint8_t> bytes) const noexcept
 }
 
 bool Bus::import_lcd_palette_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != lcd_palette_snapshot_size || bytes[0] != 1) return false;
-    auto bg = bg_palette_;
-    auto obj = obj_palette_;
-    // Valider les deux palettes avant l'import atomique du LCD.
-    if (!bg.import_state(bytes.subspan(1 + Lcd::snapshot_size, PaletteRam::snapshot_size)) ||
-        !obj.import_state(bytes.last(PaletteRam::snapshot_size)) ||
-        !lcd_.import_state(bytes.subspan(1, Lcd::snapshot_size))) return false;
+    PaletteRam bg, obj;
+    if (!decode_display(bytes, lcd_, bg, obj)) return false;
     bg_palette_ = bg;
     obj_palette_ = obj;
     return true;
@@ -105,16 +149,77 @@ bool Bus::export_ppu_state(std::span<std::uint8_t> bytes) const noexcept {
 }
 
 bool Bus::import_ppu_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != ppu_snapshot_size || bytes[0] != 1) return false;
-    const auto display = bytes.subspan(1, lcd_palette_snapshot_size);
     Lcd lcd(interrupts_);
+    PaletteRam bg, obj;
     ScanlineRenderer renderer;
-    if (display[0] != 1 || !lcd.import_state(display.subspan(1, Lcd::snapshot_size)) ||
-        !renderer.import_state(bytes.last(renderer_snapshot_size)) || !renderer.matches_lcd(lcd))
-        return false;
-    // Le sous-bloc LCD/palettes valide les deux palettes avant toute mutation.
-    if (!import_lcd_palette_state(display)) return false;
+    if (!decode_ppu(bytes, lcd, bg, obj, renderer)) return false;
+    // Le LCD détient une référence vers le contrôleur d'IRQ, conservée à l'import.
+    (void)lcd_.import_state(bytes.subspan(2, Lcd::snapshot_size));
+    bg_palette_ = bg;
+    obj_palette_ = obj;
     renderer_ = renderer;
+    return true;
+}
+
+bool Bus::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size() || !renderer_.matches_lcd(lcd_) ||
+        (speed_switching() && !timer_.divider_is_zero()) || !apu_.matches_clock(dots_, apu_divider_high())) return false;
+    bytes[0] = 1;
+    bytes[1] = static_cast<std::uint8_t>(boot_profile_ == BootProfile::cgb_post_boot ? 1 : 0);
+    for (unsigned i = 0; i < 8; ++i)
+        bytes[2 + i] = static_cast<std::uint8_t>(cartridge_.rom_fingerprint() >> (8u * i));
+    return interrupts_.export_state(bytes.subspan(irq_offset, InterruptController::snapshot_size)) &&
+           export_memory_state(bytes.subspan(memory_offset, memory_snapshot_size)) &&
+           export_clock_state(bytes.subspan(clock_offset, clock_snapshot_size)) &&
+           export_dma_state(bytes.subspan(dma_offset, dma_snapshot_size)) &&
+           export_joypad_state(bytes.subspan(joypad_offset, joypad_snapshot_size)) &&
+           export_ppu_state(bytes.subspan(ppu_offset, ppu_snapshot_size)) &&
+           export_apu_state(bytes.subspan(apu_offset, apu_snapshot_size)) &&
+           export_cartridge_state(bytes.subspan(fixed_snapshot_size));
+}
+
+bool Bus::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size() || bytes[0] != 1 ||
+        bytes[1] != (boot_profile_ == BootProfile::cgb_post_boot ? 1 : 0) ||
+        read_u64(bytes.subspan(2, 8)) != cartridge_.rom_fingerprint()) return false;
+    const auto memory = bytes.subspan(memory_offset, memory_snapshot_size);
+    const auto clock = bytes.subspan(clock_offset, clock_snapshot_size);
+    const auto joy = bytes.subspan(joypad_offset, joypad_snapshot_size);
+    const auto ppu = bytes.subspan(ppu_offset, ppu_snapshot_size);
+
+    InterruptController irq;
+    Timer timer(irq);
+    Joypad joypad(irq);
+    Lcd lcd(irq);
+    OamDma oam;
+    VramDma vram;
+    PaletteRam bg, obj;
+    ScanlineRenderer renderer;
+    Apu apu;
+    if (!irq.import_state(bytes.subspan(irq_offset, InterruptController::snapshot_size)) ||
+        !valid_memory(memory) || !valid_clock(clock, speed_switch_periods, timer) ||
+        !decode_dma(bytes.subspan(dma_offset, dma_snapshot_size), oam, vram) ||
+        !joypad.import_state(joy) || !decode_ppu(ppu, lcd, bg, obj, renderer) ||
+        !apu.import_state(bytes.subspan(apu_offset, apu_snapshot_size))) return false;
+    const auto dots = read_u64(clock.subspan(9, 8));
+    const bool divider_high = (timer.read_div() & ((clock[19] & 1u) != 0 ? 0x20u : 0x10u)) != 0;
+    if ((switch_remaining(clock) != 0 && !timer.divider_is_zero()) ||
+        !apu.matches_clock(dots, divider_high)) return false;
+
+    // Dernière opération faillible : le codec cartouche valide son contrôleur avant la RAM.
+    // Les autres blocs sont déjà validés ; aucun import ne déclenche de front ou de cycle.
+    if (!import_cartridge_state(bytes.subspan(fixed_snapshot_size))) return false;
+    (void)import_memory_state(memory);
+    (void)import_clock_state(clock);
+    (void)joypad_.import_state(joy);
+    (void)lcd_.import_state(ppu.subspan(2, Lcd::snapshot_size));
+    oam_dma_ = oam;
+    vram_dma_ = vram;
+    bg_palette_ = bg;
+    obj_palette_ = obj;
+    renderer_ = renderer;
+    apu_ = apu;
+    interrupts_ = irq;
     return true;
 }
 
@@ -296,21 +401,10 @@ bool Bus::export_clock_state(std::span<std::uint8_t> bytes) const noexcept {
 }
 
 bool Bus::import_clock_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != clock_snapshot_size || bytes[0] != 1 || bytes[19] > 3 ||
-        (bytes[9] & 1u) != 0) return false;
-    const auto remaining = static_cast<unsigned>(bytes[17]) | (static_cast<unsigned>(bytes[18]) << 8);
-    if (remaining > speed_switch_periods || (remaining != 0 && (bytes[19] & 2u) != 0))
-        return false;
-    std::uint64_t mcycles{}, dots{};
-    for (unsigned i = 0; i < 8; ++i) {
-        mcycles |= static_cast<std::uint64_t>(bytes[1 + i]) << (8u * i);
-        dots |= static_cast<std::uint64_t>(bytes[9 + i]) << (8u * i);
-    }
-    // Après validation du bloc timer, aucune opération ne peut échouer.
-    if (!timer_.import_state(bytes.subspan(20))) return false;
-    mcycles_ = mcycles;
-    dots_ = dots;
-    switch_remaining_ = remaining;
+    if (!valid_clock(bytes, speed_switch_periods, timer_)) return false;
+    mcycles_ = read_u64(bytes.subspan(1, 8));
+    dots_ = read_u64(bytes.subspan(9, 8));
+    switch_remaining_ = switch_remaining(bytes);
     double_speed_ = (bytes[19] & 1u) != 0;
     speed_armed_ = (bytes[19] & 2u) != 0;
     return true;
