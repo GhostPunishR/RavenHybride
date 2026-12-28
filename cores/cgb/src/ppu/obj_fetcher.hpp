@@ -3,6 +3,9 @@
 #include "ppu/bg_fetcher.hpp"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -20,6 +23,11 @@ public:
     [[nodiscard]] BusUse tick(unsigned x, unsigned scx, unsigned wx, bool window,
                               const BgFetcher::Vram& vram) noexcept;
     [[nodiscard]] BgFetcher::Pixel pop() noexcept;
+
+    // Les slots de FIFO sont exportés dans leur ordre de consommation.
+    static constexpr std::size_t snapshot_size = 10 + 5 * 10 + 3 * 8;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
 
 private:
     struct Entry {

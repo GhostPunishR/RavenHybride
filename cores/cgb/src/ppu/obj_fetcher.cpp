@@ -86,4 +86,80 @@ BgFetcher::Pixel ObjFetcher::pop() noexcept {
     return pixel;
 }
 
+bool ObjFetcher::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = static_cast<std::uint8_t>(count_);
+    bytes[2] = static_cast<std::uint8_t>(next_);
+    bytes[3] = static_cast<std::uint8_t>(alignment_);
+    bytes[4] = static_cast<std::uint8_t>(phase_);
+    bytes[5] = static_cast<std::uint8_t>(low_);
+    bytes[6] = static_cast<std::uint8_t>(high_);
+    bytes[7] = static_cast<std::uint8_t>(previous_tile_);
+    bytes[8] = static_cast<std::uint8_t>(previous_tile_ >> 8);
+    bytes[9] = static_cast<std::uint8_t>((previous_window_ ? 1u : 0u) | (busy_ ? 2u : 0u));
+    std::size_t pos = 10;
+    for (const auto& row : rows_) {
+        bytes[pos++] = static_cast<std::uint8_t>(row.x);
+        bytes[pos++] = static_cast<std::uint8_t>(row.offset);
+        bytes[pos++] = static_cast<std::uint8_t>(row.offset >> 8);
+        bytes[pos++] = static_cast<std::uint8_t>(row.attributes);
+        bytes[pos++] = static_cast<std::uint8_t>(row.priority);
+    }
+    for (std::size_t i = 0; i < fifo_.size(); ++i) {
+        const auto& entry = fifo_[(head_ + i) & 7u];
+        bytes[pos++] = static_cast<std::uint8_t>(entry.pixel.index);
+        bytes[pos++] = static_cast<std::uint8_t>(entry.pixel.attributes);
+        bytes[pos++] = static_cast<std::uint8_t>(entry.priority);
+    }
+    return true;
+}
+
+bool ObjFetcher::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1) return false;
+    const unsigned count = bytes[1], next = bytes[2], alignment = bytes[3], phase = bytes[4];
+    const unsigned previous_tile = bytes[7] | (static_cast<unsigned>(bytes[8]) << 8);
+    const bool previous_window = (bytes[9] & 1u) != 0, busy = (bytes[9] & 2u) != 0;
+    if (count > rows_.size() || next > rows_.size() || alignment > 4 || phase > 6 ||
+        bytes[9] > 3 || (previous_tile > 63 && previous_tile != 0xffff) ||
+        (previous_tile == 0xffff && previous_window)) return false;
+    // Le mode 2 peut réinitialiser la sélection avant start(), sans effacer l'ancien fetch.
+    if (busy ? (next >= rows_.size() || phase >= 6 || (alignment != 0 && phase != 0))
+             : (alignment != 0 || (phase != 0 && phase != 6))) return false;
+    decltype(rows_) rows{};
+    decltype(fifo_) fifo{};
+    std::size_t pos = 10;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const unsigned offset = bytes[pos + 1] | (static_cast<unsigned>(bytes[pos + 2]) << 8);
+        const Row row{bytes[pos], offset, bytes[pos + 3], bytes[pos + 4]};
+        pos += 5;
+        if (offset > 0xffe || (offset & 1u) != 0) return false;
+        if (i < count) {
+            if (row.priority >= 40) return false;
+        } else if (row.x != 255 || offset != 0 || row.attributes != 0 || row.priority != 255) {
+            return false;
+        }
+        rows[i] = row;
+    }
+    for (auto& entry : fifo) {
+        const unsigned index = bytes[pos++], attributes = bytes[pos++], priority = bytes[pos++];
+        if (index > 3 || (index == 0 ? (attributes != 0 || priority != 255) : priority >= 40))
+            return false;
+        entry = {{index, attributes}, priority};
+    }
+    rows_ = rows;
+    fifo_ = fifo;
+    count_ = count;
+    next_ = next;
+    head_ = 0;
+    alignment_ = alignment;
+    phase_ = phase;
+    low_ = bytes[5];
+    high_ = bytes[6];
+    previous_tile_ = previous_tile;
+    previous_window_ = previous_window;
+    busy_ = busy;
+    return true;
+}
+
 } // namespace ravenhybride::cgb

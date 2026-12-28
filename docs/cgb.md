@@ -737,3 +737,31 @@ Le bloc contient seulement le fetcher partagé et sa FIFO, pas la VRAM ni la con
 Preuves : cgb_bg_fetcher_state contrôle les octets du format, le compteur LE, les refus atomiques de tailles, phases, offsets, indices et slots, la reprise entre la capture du plan bas et du plan haut malgré des écritures VRAM intermédiaires, le push bloqué/débloqué et l'ordre logique après bouclage de l'anneau. Le scénario BG/fenêtre restaure le fetcher à chaque dot pendant 420 dots, avec changement de carte, restart, scy simulé et consommation des pixels. Les 36 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM jusqu'au MBC3 RTC passent également ; les fixtures locales CLI MBC5 ne sont pas présentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané du fetcher OBJ, des objets sélectionnés en mode 2, de l'arbitrage et de sa FIFO, puis état complet du moteur de rendu et framebuffer.
+
+## État instantané fetcher OBJ et FIFO v1 (phase 2)
+
+La [CI 52190515089](https://github.com/GhostPunishR/RavenHybride/actions/runs/52190515089) du bloc BG a réussi sur Linux et macOS et en compilation Android, mais échoué sous Windows. La correction MSVC [4cb7786](https://github.com/GhostPunishR/RavenHybride/commit/4cb778601be2161a566aaf5e4f87abae5afdd1b2) a réussi sous Windows et Linux et en compilation Android ([CI 52193364211](https://github.com/GhostPunishR/RavenHybride/actions/runs/52193364211), macOS annulé).
+
+`ObjFetcher::export_state` et `import_state` échangent un bloc fixe de `ObjFetcher::snapshot_size` (84 octets).
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-4 | Nombre de lignes sélectionnées, index du prochain objet, alignement restant, phase de fetch |
+| 5-6 | Plans bas et haut capturés |
+| 7-8 | Tuile précédente uint16 little-endian (FFFF si aucune) |
+| 9 | Bit 0 : fenêtre précédente ; bit 1 : fetch actif |
+| 10-59 | Dix entrées de 5 octets : X, offset VRAM uint16 little-endian, attributs bruts, priorité OAM |
+| 60-83 | Huit entrées FIFO de 3 octets : indice couleur, attributs bruts, priorité OAM, dans l'ordre de consommation |
+
+Le tableau des lignes sélectionnées conserve son ordre exact, y compris la recherche OAM avant le tri de début de dessin. La FIFO est persistée dans l'ordre logique, sans position physique de l'anneau ; l'import normalise sa tête à zéro. Une restauration ne relit pas la VRAM et ne consomme aucun dot.
+
+L'import valide la taille, la version, les bornes des index (0 à 10), les phases (0 à 6), l'alignement restant (0 à 4), les drapeaux et la tuile précédente. Un fetch actif doit désigner un slot existant, mais l'index peut dépasser le nombre sélectionné : reset_line réinitialise la sélection avant start sans effacer le pipeline précédent. Les offsets de tuiles OBJ sont pairs et au plus FFE hexadécimal ; les priorités sélectionnées et non transparentes restent dans 0 à 39. Les lignes inutilisées et slots transparents conservent leurs sentinelles canoniques. Les validations précèdent toute mutation. La cohérence du pipeline avec le mode LCD sera traitée dans la composition du moteur de rendu.
+
+La position X de sortie, SCX, WX, la visibilité de fenêtre, la VRAM et le framebuffer restent externes à ce bloc. Ce n'est pas encore un état PPU complet.
+
+[RavenCore 473eeb0, ppu_state.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/ppu/ppu_state.hpp) consulté pour les champs de sélection, de fetch et de FIFO OBJ. Nouveau format adapté à RavenHybride, sans reprise de l'ancienne architecture.
+
+Preuves : cgb_obj_fetcher_state vérifie le format et les refus atomiques, les plans capturés avec mutation de la VRAM entre les lectures, la priorité OAM et la transparence en superposition, le bouclage de la FIFO, les dix sélections avant tri, le reset en cours de fetch et la reprise à chaque dot avec variation de SCX et de fenêtre. Les 37 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané du moteur de rendu, y compris fenêtre, framebuffer et composition des blocs BG/OBJ, puis APU.
