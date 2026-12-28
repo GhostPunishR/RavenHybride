@@ -214,7 +214,8 @@ bool Cartridge::import_state(std::span<const std::uint8_t> bytes) noexcept {
         else return mapper.import_state(mapper_bytes);
     }, controller_);
     if (!imported) return false;
-    std::copy(bytes.last(ram_.size()).begin(), bytes.end(), ram_.begin());
+    const auto ram_bytes = bytes.last(ram_.size());
+    std::copy(ram_bytes.begin(), ram_bytes.end(), ram_.begin());
     return true;
 }
 
