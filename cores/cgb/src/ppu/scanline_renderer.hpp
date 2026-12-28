@@ -5,7 +5,9 @@
 #include "ppu/obj_fetcher.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -33,7 +35,16 @@ public:
                                   const PaletteRam& bg, const PaletteRam& obj) noexcept;
     void finish_frame() noexcept;
 
+    // Le bloc couvre le rendu en cours et les deux pipelines, hors LCD et VRAM.
+    static constexpr std::size_t snapshot_size =
+        19 + BgFetcher::snapshot_size + ObjFetcher::snapshot_size + 2 * width * height;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
+
 private:
+    static constexpr std::size_t bg_offset = 19;
+    static constexpr std::size_t obj_offset = bg_offset + BgFetcher::snapshot_size;
+    static constexpr std::size_t pixel_offset = obj_offset + ObjFetcher::snapshot_size;
     void start_window() noexcept;
     void fetch_bg(unsigned line, std::uint8_t control, const Vram& vram) noexcept;
     [[nodiscard]] bool window_visible(std::uint8_t control) const noexcept;

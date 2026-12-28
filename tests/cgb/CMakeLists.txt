@@ -145,3 +145,7 @@ add_test(NAME cgb_bg_fetcher_state COMMAND cgb_bg_fetcher_state_test)
 add_executable(cgb_obj_fetcher_state_test obj_fetcher_state_test.cpp)
 target_link_libraries(cgb_obj_fetcher_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_obj_fetcher_state COMMAND cgb_obj_fetcher_state_test)
+
+add_executable(cgb_renderer_state_test renderer_state_test.cpp)
+target_link_libraries(cgb_renderer_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_renderer_state COMMAND cgb_renderer_state_test)

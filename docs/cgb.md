@@ -765,3 +765,32 @@ La position X de sortie, SCX, WX, la visibilité de fenêtre, la VRAM et le fram
 Preuves : cgb_obj_fetcher_state vérifie le format et les refus atomiques, les plans capturés avec mutation de la VRAM entre les lectures, la priorité OAM et la transparence en superposition, le bouclage de la FIFO, les dix sélections avant tri, le reset en cours de fetch et la reprise à chaque dot avec variation de SCX et de fenêtre. Les 37 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané du moteur de rendu, y compris fenêtre, framebuffer et composition des blocs BG/OBJ, puis APU.
+
+## État instantané du moteur de rendu v1 (phase 2)
+
+La [CI 52261265398](https://github.com/GhostPunishR/RavenHybride/actions/runs/52261265398) du bloc OBJ est verte sur les quatre cibles (Android : compilation).
+
+`ScanlineRenderer::export_state` et `import_state` composent un bloc fixe de `snapshot_size` (46228 octets). Le bus expose les mêmes octets via `export_renderer_state` et `import_renderer_state`, sans avancer le temps ni déclencher de front LCD ou IRQ.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-4 | SCY, SCX, WY, WX |
+| 5-9 | X de sortie (0 à 160), warmup (0 à 25), discard SCX (0 à 7), clip fenêtre (0 à 7), ligne fenêtre (0 à 144) |
+| 10 | Bit 0 : fenêtre active ; bit 1 : condition Y de fenêtre |
+| 11-18 | Compteur de trames uint64 little-endian |
+| 19-63 | Bloc BG/fenêtre v1 de 45 octets |
+| 64-147 | Bloc OBJ v1 de 84 octets |
+| 148-46227 | 160 x 144 pixels RGB555 uint16 little-endian, dans l'ordre des lignes de l'image |
+
+Le framebuffer inclut les pixels déjà produits, ceux de la trame précédente non encore remplacés et l'image blanche résultant d'une extinction LCD. Les compteurs et les deux pipelines sont conservés sans redémarrage du dessin, tri OAM, capture de tuile ni réévaluation de la fenêtre. La condition Y peut être effacée alors que la fenêtre active est encore mémorisée (écriture LCDC, changement de trame). L'import ne lie donc pas arbitrairement ces deux indicateurs.
+
+La validation porte sur la taille et la version, les bornes des compteurs, les drapeaux et leurs contraintes (pas de discard SCX si fenêtre active, pas de clip si inactive, pas de discard SCX après le premier pixel, aucun warmup/clip après le dernier pixel, compteur de fenêtre égal à 144 uniquement après un dernier pixel), les deux sous-blocs et le bit 15 de chacun des 23040 pixels. Les deux fetchers sont restaurés dans des temporaires et l'image est entièrement contrôlée avant toute mutation. Le bloc ne dépend pas de la représentation mémoire des structures C++ ni de l'endianness de l'hôte.
+
+La VRAM et l'OAM appartiennent au bloc mémoire ; le LCD, STAT et les palettes appartiennent au bloc LCD/palettes. Le rendu peut être restauré seul pour les tests, mais la reprise de machine nécessite ces états pris à la même frontière. La validation croisée des modes LCD et du pipeline ainsi que la composition atomique de l'état PPU restent à traiter.
+
+[RavenCore 473eeb0, ppu_state.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/ppu/ppu_state.hpp) consulté pour la position de transfert, les compteurs de fenêtre, les phases et l'image. Le format RavenHybride utilise son framebuffer RGB555 de référence sans reproduire les deux buffers ni le codec de RavenCore.
+
+Preuves : cgb_renderer_state vérifie la taille, les refus atomiques des champs, des deux sous-blocs et des pixels invalides, le compteur de trames sur 64 bits, les couleurs RGB555, la sélection OAM, la reprise au dot près sur trois lignes avec sprites superposés et fenêtre, la fin de trame, l'extinction LCD et les accès via le bus sans cycle ni IRQ. Les 38 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Après le durcissement du refus du compteur fenêtre, le test ciblé a été recompilé et rejoué dans les deux configurations ; les autres suites ne font pas appel au nouveau bloc. Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : composition et contrôle de cohérence des blocs PPU (LCD, palettes, rendu), puis APU.

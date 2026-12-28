@@ -128,4 +128,69 @@ bool ScanlineRenderer::tick_pixel(unsigned line, std::uint8_t control, const Vra
     return true;
 }
 
+bool ScanlineRenderer::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = scy_;
+    bytes[2] = scx_;
+    bytes[3] = wy_;
+    bytes[4] = wx_;
+    bytes[5] = static_cast<std::uint8_t>(x_);
+    bytes[6] = static_cast<std::uint8_t>(warmup_);
+    bytes[7] = static_cast<std::uint8_t>(fine_discard_);
+    bytes[8] = static_cast<std::uint8_t>(window_clip_);
+    bytes[9] = static_cast<std::uint8_t>(window_line_);
+    bytes[10] = static_cast<std::uint8_t>((window_active_ ? 1u : 0u) | (window_y_match_ ? 2u : 0u));
+    for (unsigned i = 0; i < 8; ++i)
+        bytes[11 + i] = static_cast<std::uint8_t>(frames_ >> (8 * i));
+    if (!fetcher_.export_state(bytes.subspan(bg_offset, BgFetcher::snapshot_size)) ||
+        !objects_.export_state(bytes.subspan(obj_offset, ObjFetcher::snapshot_size))) return false;
+    std::size_t pos = pixel_offset;
+    for (const auto pixel : pixels_) {
+        bytes[pos++] = static_cast<std::uint8_t>(pixel);
+        bytes[pos++] = static_cast<std::uint8_t>(pixel >> 8);
+    }
+    return true;
+}
+
+bool ScanlineRenderer::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1) return false;
+    const unsigned x = bytes[5], warmup = bytes[6], fine = bytes[7], clip = bytes[8], line = bytes[9];
+    const bool active = (bytes[10] & 1u) != 0, match = (bytes[10] & 2u) != 0;
+    if (x > width || warmup > 25 || fine > 7 || clip > 7 || line > height || bytes[10] > 3 ||
+        (active ? fine != 0 : (clip != 0 || warmup > 12)) ||
+        (x != 0 && fine != 0) || (line == height && x != width) ||
+        (x == width && (warmup != 0 || clip != 0))) return false;
+    BgFetcher bg;
+    ObjFetcher obj;
+    if (!bg.import_state(bytes.subspan(bg_offset, BgFetcher::snapshot_size)) ||
+        !obj.import_state(bytes.subspan(obj_offset, ObjFetcher::snapshot_size))) return false;
+    // Vérifier toute l'image RGB555 avant de modifier le moindre champ.
+    for (std::size_t pos = pixel_offset + 1; pos < bytes.size(); pos += 2)
+        if ((bytes[pos] & 0x80) != 0) return false;
+    std::uint64_t frames = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        frames |= static_cast<std::uint64_t>(bytes[11 + i]) << (8 * i);
+    scy_ = bytes[1];
+    scx_ = bytes[2];
+    wy_ = bytes[3];
+    wx_ = bytes[4];
+    x_ = x;
+    warmup_ = warmup;
+    fine_discard_ = fine;
+    window_clip_ = clip;
+    window_line_ = line;
+    window_active_ = active;
+    window_y_match_ = match;
+    frames_ = frames;
+    fetcher_ = bg;
+    objects_ = obj;
+    std::size_t pos = pixel_offset;
+    for (auto& pixel : pixels_) {
+        pixel = static_cast<std::uint16_t>(bytes[pos] | (static_cast<unsigned>(bytes[pos + 1]) << 8));
+        pos += 2;
+    }
+    return true;
+}
+
 } // namespace ravenhybride::cgb
