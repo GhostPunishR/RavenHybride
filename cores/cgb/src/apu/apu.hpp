@@ -56,6 +56,11 @@ public:
         return sampler_.import_state(bytes);
     }
 
+    // Composition atomique des trois blocs audio, hors horloges du bus.
+    static constexpr std::size_t snapshot_size = 1 + digital_snapshot_size + filter_snapshot_size + sampler_snapshot_size;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
+
 private:
     void power_down() noexcept;
     [[nodiscard]] bool any_dac_enabled() const noexcept;

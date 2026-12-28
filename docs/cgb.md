@@ -993,3 +993,26 @@ Preuves : cgb_sampler_state vérifie le format exact, la phase fractionnaire, le
 Les 45 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (format_and_rejections : 296208 octets, ring_and_continuation : 197392 octets, apu_boundary : 116864 octets, bus_boundary : 212208 octets selon GCC). Les 14 scénarios de sonde ROM locale de la tranche précédente produisent des sorties identiques à la référence et entre configurations stricte et instrumentée. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : composition atomique complète de l'APU (numérique, filtre et échantillonneur).
+
+## État instantané de l'APU complète v1 (phase 2)
+
+`Apu::export_state` et `import_state` composent un bloc fixe de `snapshot_size` (16526 octets), exposé sans effet temporel par `Bus::export_apu_state` et `import_apu_state`.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-93 | Bloc APU numérique v1 (93 octets) |
+| 94-110 | Bloc filtre passe-haut v1 (17 octets) |
+| 111-16525 | Bloc échantillonneur stéréo v1 (16415 octets) |
+
+Les codecs existants sont réutilisés sans modifier leur format. L'import vérifie la taille et la version de l'enveloppe, puis restaure les trois sous-blocs dans une APU temporaire indépendante. L'affectation de l'APU n'a lieu qu'après la dernière validation, de sorte qu'un octet invalide même en fin de FIFO ne peut modifier les commandes, les canaux, les charges ou les échantillons de la cible. Aucun top DIV, trigger, prime, tick ou accès au périphérique hôte n'est émis.
+
+Aucune relation supplémentaire ne lie une charge ou un échantillon passé aux registres actuels : l'APU peut être éteinte tout en conservant ses condensateurs et sa FIFO, et l'intégration partielle peut couvrir plusieurs niveaux successifs. Les horloges (DIV, vitesse, dots) restent la responsabilité du bus et doivent être restaurées à la même frontière pour une reprise de machine. La composition de l'APU ne prétend pas valider la cohérence temporelle entre des blocs de machine importés indépendamment. Aucun code RavenCore importé.
+
+La [CI 52372810665](https://github.com/GhostPunishR/RavenHybride/actions/runs/52372810665) du bloc échantillonneur a réussi sur Linux et Windows et en compilation Android ; macOS est en attente.
+
+Preuves : cgb_apu_state vérifie la composition octet par octet des trois codecs, les tailles et les versions invalides, les refus atomiques de drapeaux numériques, d'une charge hors limite et du dernier slot FIFO non canonique. Le test restaure les quatre canaux avec un front DIV ignoré et une FIFO ayant débordé, compare chaque état sur 32 étapes de séquenceur et les échantillons lus, puis restaure l'APU éteinte avec sa charge et sa RAM d'onde et vérifie la reconnexion. Le test bus restaure les horloges séparément en vitesse normale et double, vérifie le reset DIV sans double top, deux fronts naturels, le flux et l'absence de cycle ou IRQ supplémentaire à l'import.
+
+Les 46 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (format_and_rejections : 315040 octets, continuation : 231920 octets, bus_boundary : 477232 octets selon GCC). Les 14 scénarios de sonde ROM locale produisent les mêmes résultats que la tranche précédente et entre configurations stricte et instrumentée. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : composition des blocs d'état du bus, puis état complet CPU/bus.

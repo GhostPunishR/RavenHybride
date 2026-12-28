@@ -152,6 +152,14 @@ public:
         return apu_.import_sampler_state(bytes);
     }
 
+    static constexpr std::size_t apu_snapshot_size = Apu::snapshot_size;
+    [[nodiscard]] bool export_apu_state(std::span<std::uint8_t> bytes) const noexcept {
+        return apu_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_apu_state(std::span<const std::uint8_t> bytes) noexcept {
+        return apu_.import_state(bytes);
+    }
+
     // Lecture d'observation sans faire avancer le temps.
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 

@@ -209,4 +209,22 @@ bool Apu::import_digital_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
+bool Apu::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    return export_digital_state(bytes.subspan(1, digital_snapshot_size)) &&
+           export_filter_state(bytes.subspan(1 + digital_snapshot_size, filter_snapshot_size)) &&
+           export_sampler_state(bytes.last(sampler_snapshot_size));
+}
+
+bool Apu::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1) return false;
+    Apu restored;
+    if (!restored.import_digital_state(bytes.subspan(1, digital_snapshot_size)) ||
+        !restored.import_filter_state(bytes.subspan(1 + digital_snapshot_size, filter_snapshot_size)) ||
+        !restored.import_sampler_state(bytes.last(sampler_snapshot_size))) return false;
+    *this = restored;
+    return true;
+}
+
 } // namespace ravenhybride::cgb
