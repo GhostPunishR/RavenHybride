@@ -48,6 +48,14 @@ public:
         return filter_.import_state(bytes);
     }
 
+    static constexpr std::size_t sampler_snapshot_size = StereoSampler::snapshot_size;
+    [[nodiscard]] bool export_sampler_state(std::span<std::uint8_t> bytes) const noexcept {
+        return sampler_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_sampler_state(std::span<const std::uint8_t> bytes) noexcept {
+        return sampler_.import_state(bytes);
+    }
+
 private:
     void power_down() noexcept;
     [[nodiscard]] bool any_dac_enabled() const noexcept;

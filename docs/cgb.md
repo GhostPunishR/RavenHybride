@@ -965,3 +965,31 @@ Preuves : cgb_hpf_state vérifie le format signé aux bornes, les fractions, les
 Les 44 suites passent avec GCC 14.2.0 en C++26, avec -Wall -Wextra -Wpedantic -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Les sources du cœur et le nouveau test passent aussi la vérification syntaxique avec -Wconversion -Wsign-conversion -Werror. Le nouveau test en O0 passe avec une pile limitée à 1 Mio (bus_boundary : 146720 octets, apu_boundary : 100224 octets selon GCC). La sonde ROM locale produit des sorties identiques en configurations stricte et instrumentée sur 14 scénarios synthétiques (ROM-only, MBC1, MBC2, MBC3, MBC3 RTC, MBC5 et rumble, avec les deux profils de démarrage, 4000 steps chacun). Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané de l'échantillonneur stéréo, puis composition complète de l'APU.
+
+## État instantané de l'échantillonneur stéréo v1 (phase 2)
+
+La [CI 52371679146](https://github.com/GhostPunishR/RavenHybride/actions/runs/52371679146) du bloc filtre passe-haut est verte sur les quatre cibles (Android : compilation).
+
+`StereoSampler::export_state` et `import_state` échangent un bloc fixe de `snapshot_size` (16415 octets), exposé par `Apu::export_sampler_state` / `import_sampler_state` et `Bus::export_apu_sampler_state` / `import_apu_sampler_state`.
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1-4 | Phase fractionnaire uint32 |
+| 5-12 | Somme gauche signée int64 |
+| 13-20 | Somme droite signée int64 |
+| 21-22 | Nombre d'échantillons en attente uint16 |
+| 23-30 | Compteur de pertes uint64 |
+| 31-16414 | 1024 slots stéréo : int64 gauche puis int64 droite |
+
+Les entiers sont encodés en little-endian, complément à deux pour les valeurs signées. La FIFO est sérialisée du plus ancien au plus récent, complétée par des slots nuls ; ni l'index circulaire physique, ni les valeurs périmées ne sont persistés. Le compteur de pertes conserve son comportement uint64 modulo 2^64.
+
+La phase doit être inférieure à 4194304 et multiple de 128, PGCD de la fréquence des dots et de 48000. Chaque poids d'intégration est aussi multiple de 128, donc les deux sommes doivent respecter cette granularité. Leur amplitude est limitée à 960 * 2^24 * phase, ce qui impose une somme nulle à phase zéro. Les échantillons complets sont bornés à +/-960 * 2^24, sans écrêtage. Le produit maximal par dot_rate reste inférieur à INT64_MAX. Les deux sommes, le nombre de slots, les amplitudes et les zéros de remplissage sont vérifiés avant de modifier l'état ; l'import ne recrée aucun échantillon et ne consomme aucun dot.
+
+Le bloc préserve l'état de production audio et les échantillons non lus du cœur, pas les tampons d'un périphérique audio hôte. Il est indépendant des commandes numériques et de la charge du filtre. La composition de l'APU et la cohérence avec les horloges globales restent à réaliser. Aucun code RavenCore importé.
+
+Preuves : cgb_sampler_state vérifie le format exact, la phase fractionnaire, les deux sommes signées, les tailles et versions invalides, les bornes y compris INT64_MIN/MAX, le refus atomique des slots inutilisés non nuls. Il restaure une FIFO saturée dont la tête a tourné, compare la consommation partielle, la reprise sur 500 avancées variables, les pertes et leur retour modulo uint64. Les tests APU vérifient l'indépendance du filtre et des canaux, la continuité du flux à travers NR52 et les accès bus sans cycle ni IRQ en vitesse normale et double.
+
+Les 45 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (format_and_rejections : 296208 octets, ring_and_continuation : 197392 octets, apu_boundary : 116864 octets, bus_boundary : 212208 octets selon GCC). Les 14 scénarios de sonde ROM locale de la tranche précédente produisent des sorties identiques à la référence et entre configurations stricte et instrumentée. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : composition atomique complète de l'APU (numérique, filtre et échantillonneur).

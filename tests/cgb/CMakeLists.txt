@@ -173,3 +173,7 @@ add_test(NAME cgb_apu_digital_state COMMAND cgb_apu_digital_state_test)
 add_executable(cgb_hpf_state_test hpf_state_test.cpp)
 target_link_libraries(cgb_hpf_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_hpf_state COMMAND cgb_hpf_state_test)
+
+add_executable(cgb_sampler_state_test sampler_state_test.cpp)
+target_link_libraries(cgb_sampler_state_test PRIVATE raven_cgb)
+add_test(NAME cgb_sampler_state COMMAND cgb_sampler_state_test)
