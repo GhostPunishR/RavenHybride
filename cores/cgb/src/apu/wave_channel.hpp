@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ravenhybride::cgb {
 
@@ -22,6 +23,11 @@ public:
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] bool dac_enabled() const noexcept { return dac_enabled_; }
     [[nodiscard]] std::uint8_t output() const noexcept;
+
+    // RAM physique et tampon courant distincts, même pendant un accès aliasé.
+    static constexpr std::size_t snapshot_size = 9 + LengthCounter::snapshot_size + 16;
+    [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
 
 private:
     [[nodiscard]] std::size_t ram_index(std::uint16_t address) const noexcept;

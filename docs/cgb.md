@@ -858,3 +858,29 @@ Les blocs ne contiennent pas le séquenceur DIV-APU, NR50/NR51/NR52, Wave, Noise
 Preuves : cgb_pulse_state contrôle les sous-blocs partagés (y compris la longueur 256 de Wave), les octets du format, l'identité CH1/CH2, les refus atomiques, le latch negate, le premier échantillon, le timer maximal, le duty capturé, l'extra top de longueur, la reprise de l'enveloppe, le profil post-boot et le débordement du sweep. Un scénario déterministe restaure chaque canal avant 5000 opérations de registres, ticks et tops, puis compare ses états et sorties numériques. Les 40 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : état instantané du canal Wave (CH3), puis Noise, mixage, filtre et échantillonnage.
+
+## État instantané Wave v1 (phase 2)
+
+Les [CI 52264382106](https://github.com/GhostPunishR/RavenHybride/actions/runs/52264382106) (correction de la pile du test PPU) et [52264565220](https://github.com/GhostPunishR/RavenHybride/actions/runs/52264565220) (Pulse) sont vertes sur les quatre cibles (Android : compilation), Windows compris.
+
+`WaveChannel::export_state` et `import_state` échangent un bloc fixe de `snapshot_size` (29 octets).
+
+| Octets | Contenu |
+| --- | --- |
+| 0 | Version 1 |
+| 1 | Bit 0 : canal actif ; bit 1 : DAC activé |
+| 2-3 | Fréquence uint16 little-endian (0 à 2047) |
+| 4-5 | Timer résiduel uint16 little-endian (1 à 4102 dots) |
+| 6-8 | Code volume (0 à 3), position (0 à 31), tampon numérique non atténué (0 à 15) |
+| 9-12 | Bloc longueur v1 de 4 octets, avec borne de 256 |
+| 13-28 | 16 octets de RAM d'onde physique, par adresse croissante |
+
+Le tampon numérique est indépendant de la RAM physique et du code volume : une écriture aliasée de la RAM active ne modifie pas l'échantillon déjà lu, et un trigger remet la position à zéro sans effacer le tampon. Le timer garde sa valeur résiduelle après une écriture de fréquence ; sa borne de 4102 inclut les 4096 dots de période maximale et les six dots du délai de trigger. L'export lit les seize octets physiques sans passer par l'alias CPU. L'import restitue tous ces octets, même si le canal est inactif ou le DAC éteint.
+
+L'import refuse les tailles, versions et drapeaux inconnus, les valeurs hors des bornes, un timer nul, un canal actif sans DAC ou sans longueur restante, et un tampon non nul alors que le DAC est désactivé. L'expiration de longueur laisse le tampon mémorisé lorsque le DAC reste actif ; cet état est autorisé. Le sous-bloc longueur est validé dans un temporaire avant toute mutation. La restauration n'appelle ni trigger ni tick, ne relit pas la RAM et ne réinitialise pas le volume. Elle n'inclut ni DIV-APU, ni NR52, ni mixage ou échantillonnage ; ces composants seront composés à une étape ultérieure.
+
+[RavenCore 473eeb0, wave_channel.hpp](https://github.com/GhostPunishR/RavenCore/blob/473eeb0ef51946d11748a98ff34d12a4b456575f/cores/gbc/src/apu/wave_channel.hpp) consulté pour les champs RAM, longueur, fréquence, timer, position et tampon. Nouveau bloc adapté au modèle natif CGB de RavenHybride, sans reprise de l'accumulateur ni du codec de RavenCore.
+
+Preuves : cgb_wave_state vérifie les octets du format, la longueur 256, les refus atomiques de tailles et de champs, la différence entre RAM physique, alias et tampon, le trigger et son délai résiduel, le bouclage des 32 échantillons, le mute, le délai maximal malgré une écriture de fréquence, l'expiration et la recharge courte à 255, la coupure du DAC et le reset conservant la RAM. Un scénario déterministe restaure avant 5000 opérations et compare l'état, les registres et la sortie numérique. Les 41 suites passent avec GCC 14.2.0 en mode C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0). Les régressions disponibles de la sonde ROM locale jusqu'au MBC3 RTC passent en configurations stricte et instrumentée ; les fixtures locales CLI MBC5 sont absentes, mais les suites MBC5 et rumble sont exécutées. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
+
+Prochaine tranche : état instantané du canal Noise (CH4), puis mixage, filtre et échantillonnage.

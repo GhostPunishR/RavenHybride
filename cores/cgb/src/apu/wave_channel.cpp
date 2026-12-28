@@ -1,5 +1,7 @@
 #include "apu/wave_channel.hpp"
 
+#include <algorithm>
+
 namespace ravenhybride::cgb {
 
 std::size_t WaveChannel::ram_index(std::uint16_t address) const noexcept {
@@ -78,6 +80,48 @@ void WaveChannel::reset() noexcept {
     const auto ram = ram_;
     *this = WaveChannel{};
     ram_ = ram; // NR52 n'efface pas la RAM d'onde.
+}
+
+bool WaveChannel::export_state(std::span<std::uint8_t> bytes) const noexcept {
+    if (bytes.size() != snapshot_size) return false;
+    bytes[0] = 1;
+    bytes[1] = static_cast<std::uint8_t>((active_ ? 1u : 0u) | (dac_enabled_ ? 2u : 0u));
+    bytes[2] = static_cast<std::uint8_t>(frequency_);
+    bytes[3] = static_cast<std::uint8_t>(frequency_ >> 8);
+    bytes[4] = static_cast<std::uint8_t>(timer_);
+    bytes[5] = static_cast<std::uint8_t>(timer_ >> 8);
+    bytes[6] = static_cast<std::uint8_t>(volume_code_);
+    bytes[7] = static_cast<std::uint8_t>(position_);
+    bytes[8] = sample_;
+    if (!length_.export_state(bytes.subspan(9, LengthCounter::snapshot_size))) return false;
+    const auto ram = bytes.last(ram_.size());
+    std::copy(ram_.begin(), ram_.end(), ram.begin());
+    return true;
+}
+
+bool WaveChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() != snapshot_size || bytes[0] != 1 || bytes[1] > 3) return false;
+    const bool active = (bytes[1] & 1u) != 0, dac = (bytes[1] & 2u) != 0;
+    const unsigned frequency = bytes[2] | (static_cast<unsigned>(bytes[3]) << 8);
+    const unsigned timer = bytes[4] | (static_cast<unsigned>(bytes[5]) << 8);
+    if (frequency > 2047 || timer == 0 || timer > 4102 || bytes[6] > 3 ||
+        bytes[7] > 31 || bytes[8] > 15 || (!dac && (active || bytes[8] != 0))) return false;
+    LengthCounter length;
+    if (!length.import_state(bytes.subspan(9, LengthCounter::snapshot_size), 256) ||
+        (active && length.remaining() == 0)) return false;
+    // Un changement de fréquence ne raccourcit pas le timer déjà chargé. Le tampon
+    // n'est pas nécessairement égal au demi-octet courant après écriture ou trigger.
+    length_ = length;
+    active_ = active;
+    dac_enabled_ = dac;
+    frequency_ = frequency;
+    timer_ = timer;
+    volume_code_ = bytes[6];
+    position_ = bytes[7];
+    sample_ = bytes[8];
+    const auto ram = bytes.last(ram_.size());
+    std::copy(ram.begin(), ram.end(), ram_.begin());
+    return true;
 }
 
 } // namespace ravenhybride::cgb
