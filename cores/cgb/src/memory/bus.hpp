@@ -172,6 +172,8 @@ public:
     [[nodiscard]] std::uint8_t peek(std::uint16_t address) const;
 
 private:
+    friend class Machine;
+    [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes, bool allow_speed_switch) noexcept;
     static constexpr unsigned speed_switch_periods = 2050;
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;

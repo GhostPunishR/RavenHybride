@@ -1066,3 +1066,19 @@ Preuves : cgb_ppu_state échoue sur le code précédent, puis passe avec le refu
 Les 47 suites passent en C++26 strict (GCC 14.2.0, O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Les tests PPU et bus passent avec une pile limitée à 1 Mio. Les 14 scénarios de sonde ROM locale restent identiques à la référence et entre builds strict et instrumenté. La revue indépendante ne signale pas de blocage. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée.
 
 Prochaine tranche : composition atomique CPU/bus, puis validation du cœur complet.
+
+## État de la machine CGB (phase 2)
+
+La classe `Machine` dans `cores/cgb/src/machine/` possède le contrôleur d'interruptions, le bus et le CPU dans cet ordre. Les références restent stables : la machine n'est ni copiable ni déplaçable. Les périphériques sont toujours ceux du bus CGB ; aucune couche de runtime commune n'est introduite. Le profil de démarrage par défaut est CGB post-boot, le profil de tests reste sélectionnable.
+
+L'enveloppe v1 contient un octet de version, le bloc CPU v1 de 14 octets, puis le bloc bus v1 inchangé. Sa taille fixe est de 112414 octets plus le bloc cartouche. La ROM doit déjà être chargée avec le même profil et la même empreinte. La machine n'alloue pas de mémoire pour importer un état et ne recopie pas la ROM.
+
+À une frontière de step(), l'import valide le CPU dans une copie légère, puis appelle le codec atomique du bus. Le bus contrôle la cohérence de KEY1 avec les indicateurs CPU : la transition est incompatible avec HALT, HALT bug, STOP et EI différé. Cette vérification a lieu avant la première mutation. Le CPU validé est restauré en dernier, sans cycle supplémentaire. Les formats unitaires restent indépendants et inchangés.
+
+Le bus accessible à la machine sert aux entrées, sorties et observations du cœur, ainsi qu'aux tests. Les accès matériels directs doivent respecter les frontières d'exécution. La validation est structurelle et compositionnelle, pas une preuve d'atteignabilité de chaque état depuis le reset.
+
+La sonde ROM utilise désormais la machine, avec les mêmes arguments, sorties et profils. Le test cgb_machine_state couvre les versions, les tailles, les refus atomiques CPU/bus/cartouche, la ROM et le profil, STOP et le réveil JOYP, les 2050 périodes de KEY1, les incohérences CPU/KEY1 à l'import et à l'export, EI différé, HALT, la prise d'IRQ et RETI. Deux trames en vitesse normale et double sont rejouées avec CPU actif en HRAM, dessin, OAM DMA et HDMA, en comparant les cycles CPU, les états intermédiaires, le framebuffer et les échantillons audio.
+
+Les 48 suites passent en C++26 strict (GCC 14.2.0, O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Le test machine final passe aussi avec une pile limitée à 1 Mio. Les 14 scénarios locaux de sonde ROM sont identiques à la référence et entre builds strict et instrumenté. La revue indépendante de la composition ne signale pas de blocage. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : précision et compatibilité matérielles restent ouvertes.
+
+Prochaine tranche : validation du cœur complet à l'aide de scénarios ROM et suites publiques pertinentes, puis adaptation minimale.

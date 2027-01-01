@@ -179,6 +179,10 @@ bool Bus::export_state(std::span<std::uint8_t> bytes) const noexcept {
 }
 
 bool Bus::import_state(std::span<const std::uint8_t> bytes) noexcept {
+    return import_state(bytes, true);
+}
+
+bool Bus::import_state(std::span<const std::uint8_t> bytes, bool allow_speed_switch) noexcept {
     if (bytes.size() != snapshot_size() || bytes[0] != 1 ||
         bytes[1] != (boot_profile_ == BootProfile::cgb_post_boot ? 1 : 0) ||
         read_u64(bytes.subspan(2, 8)) != cartridge_.rom_fingerprint()) return false;
@@ -203,7 +207,7 @@ bool Bus::import_state(std::span<const std::uint8_t> bytes) noexcept {
         !apu.import_state(bytes.subspan(apu_offset, apu_snapshot_size))) return false;
     const auto dots = read_u64(clock.subspan(9, 8));
     const bool divider_high = (timer.read_div() & ((clock[19] & 1u) != 0 ? 0x20u : 0x10u)) != 0;
-    if ((switch_remaining(clock) != 0 && !timer.divider_is_zero()) ||
+    if ((switch_remaining(clock) != 0 && (!allow_speed_switch || !timer.divider_is_zero())) ||
         !apu.matches_clock(dots, divider_high)) return false;
 
     // Dernière opération faillible : le codec cartouche valide son contrôleur avant la RAM.

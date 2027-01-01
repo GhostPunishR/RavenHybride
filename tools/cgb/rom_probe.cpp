@@ -1,4 +1,4 @@
-#include "cpu/cpu.hpp"
+#include "machine/machine.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -36,8 +36,9 @@ std::uint64_t framebuffer_hash(const Bus& bus) {
     return hash;
 }
 
-void report(const Cpu& cpu, const Bus& bus, std::uint64_t steps, std::string_view status) {
-    const auto& s = cpu.state();
+void report(const Machine& machine, std::uint64_t steps, std::string_view status) {
+    const auto& s = machine.cpu_state();
+    const auto& bus = machine.bus();
     std::cout << "status=" << status << "\nsteps=" << steps << "\ndots=" << bus.dots()
               << "\nframes=" << bus.frames() << "\n" << std::hex
               << "pc=0x" << s.pc << " sp=0x" << s.sp
@@ -50,26 +51,25 @@ void report(const Cpu& cpu, const Bus& bus, std::uint64_t steps, std::string_vie
               << "\nframebuffer_fnv1a64=0x" << framebuffer_hash(bus) << '\n';
 }
 int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile) {
-    InterruptController irq;
-    Bus bus(rom, irq, Cartridge::ImageKind::validated, profile);
-    Cpu cpu(bus, irq);
+    Machine machine(rom, Cartridge::ImageKind::validated, profile);
+    const auto& bus = machine.bus();
     std::uint64_t steps{};
     try {
         while (steps < budget) {
             const auto before = bus.dots();
-            static_cast<void>(cpu.step());
+            static_cast<void>(machine.step());
             ++steps;
-            if (cpu.state().stopped && bus.dots() == before) {
-                report(cpu, bus, steps, "stopped");
+            if (machine.cpu_state().stopped && bus.dots() == before) {
+                report(machine, steps, "stopped");
                 return EXIT_SUCCESS;
             }
         }
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
-        report(cpu, bus, steps, "error");
+        report(machine, steps, "error");
         return EXIT_FAILURE;
     }
-    report(cpu, bus, steps, "budget_reached");
+    report(machine, steps, "budget_reached");
     return EXIT_SUCCESS;
 }
 } // namespace
