@@ -131,6 +131,19 @@ bool ScanlineRenderer::tick_pixel(unsigned line, std::uint8_t control, const Vra
     return true;
 }
 
+bool ScanlineRenderer::can_finish_line(const Lcd& lcd) const noexcept {
+    // Les octets VRAM et les couleurs n'influencent pas les délais des deux fetchers.
+    // Rejouer la fin de ligne à registres constants, sans avancer le bus ni émettre d'IRQ.
+    static constexpr Vram blank_vram{};
+    static constexpr PaletteRam blank_palette{};
+    auto probe = *this;
+    for (unsigned dot = lcd.dot(); dot < 456; ++dot) {
+        if (probe.tick_pixel(lcd.ly(), lcd.control(), blank_vram, blank_palette, blank_palette))
+            return probe.objects_.matches_scan(40, true, true);
+    }
+    return false;
+}
+
 bool ScanlineRenderer::matches_lcd(const Lcd& lcd) const noexcept {
     if (!lcd.enabled()) {
         // LCD éteint : image et condition Y réinitialisées, ancien pipeline conservé.
@@ -144,7 +157,7 @@ bool ScanlineRenderer::matches_lcd(const Lcd& lcd) const noexcept {
     case Lcd::Mode::drawing:
         return x_ < width && (x_ == 0 || x_ + 12 <= lcd.dot() - 80) &&
                width - x_ <= 456 - lcd.dot() && window_line_ <= lcd.ly() &&
-               objects_.matches_scan(40, true, false);
+               objects_.matches_scan(40, true, false) && can_finish_line(lcd);
     case Lcd::Mode::hblank:
         return x_ == width && lcd.dot() >= 80 + 12 + width &&
                window_line_ <= static_cast<unsigned>(lcd.ly()) + (window_active_ ? 1u : 0u) &&

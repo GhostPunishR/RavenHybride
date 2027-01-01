@@ -1050,3 +1050,19 @@ Preuves : cgb_bus_state contrôle les tailles, versions, ordre et empreinte de l
 Les 47 suites passent avec GCC 14.2.0 en C++26 et -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, en O2 et avec ASan/UBSan (detect_leaks=0). Le nouveau test en O0 passe avec une pile limitée à 1 Mio (identity : 341024 octets, continuation : 260384 octets, format_and_rejections : 228016 octets selon GCC). Les 14 scénarios de sonde ROM locale sont identiques à la référence et entre configurations stricte et instrumentée. Revue indépendante : incohérence KEY1 corrigée puis relue, limite PPU préexistante documentée. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : renforcer la validation du pipeline PPU en fin de ligne, puis composition atomique CPU/bus.
+
+## Validation de la fin de ligne PPU (phase 2)
+
+La [CI 52376708345](https://github.com/GhostPunishR/RavenHybride/actions/runs/52376708345) du bloc bus a réussi sous Linux, Windows et Android (compilation) ; le job macOS a été annulé.
+
+Le cas identifié lors de la composition du bus est corrigé : le contrôle ancien comparait uniquement le nombre de pixels restants et les dots disponibles, sans prendre en compte le pipeline. Une FIFO BG vide au début de la lecture de tuile pouvait ainsi être acceptée à X=158 et dot 454, puis empêcher la fin de ligne avant VBlank.
+
+`ScanlineRenderer::matches_lcd` conserve ses contrôles structurels et, en mode 3, vérifie que le rendu peut effectivement terminer ses 160 pixels avant dot 456. Il applique `tick_pixel` à une copie du rendu, avec les registres courants figés, sur au plus 376 dots. La VRAM et les palettes neutres suffisent : les phases, compteurs, disponibilités FIFO et arbitrages du modèle ne dépendent pas des valeurs de couleur ni des bits de motifs. Les latences BG, la préparation, les rejets, le démarrage de fenêtre et les fetchs OBJ sont donc contrôlés par la logique existante, sans dupliquer sa sémantique. L'état réel, les horloges, la mémoire et les IRQ restent inchangés.
+
+Le contrôle s'applique à l'export et à l'import du PPU et du bus complet, sans changement du format v1. Il ne prouve pas l'atteignabilité de chaque combinaison d'octets depuis le reset, ni la réussite de tout scénario avec des écritures CPU futures modifiant les registres d'un état synthétique déjà proche de sa limite ; il prouve la possibilité de terminer la ligne avec les registres restaurés. Le rendu matériel de référence n'est pas modifié.
+
+Preuves : cgb_ppu_state échoue sur le code précédent, puis passe avec le refus atomique PPU et bus de quatre pipelines impossibles (BG, préparation, OBJ, fenêtre). La frontière exacte avec deux pixels et deux dots disponibles est acceptée et la reprise atteint VBlank avec un état exportable. Une ligne réelle avec dix OBJ, fenêtre et écritures SCX/WX vérifie la validité des états intermédiaires.
+
+Les 47 suites passent en C++26 strict (GCC 14.2.0, O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Les tests PPU et bus passent avec une pile limitée à 1 Mio. Les 14 scénarios de sonde ROM locale restent identiques à la référence et entre builds strict et instrumenté. La revue indépendante ne signale pas de blocage. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée.
+
+Prochaine tranche : composition atomique CPU/bus, puis validation du cœur complet.

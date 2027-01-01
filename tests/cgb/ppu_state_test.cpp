@@ -17,7 +17,8 @@ using State = std::vector<std::uint8_t>;
 constexpr std::size_t lcd_offset = 2;
 constexpr std::size_t palette_offset = lcd_offset + Lcd::snapshot_size;
 constexpr std::size_t renderer_offset = 1 + Bus::lcd_palette_snapshot_size;
-constexpr std::size_t obj_offset = renderer_offset + 19 + BgFetcher::snapshot_size;
+constexpr std::size_t bg_offset = renderer_offset + 19;
+constexpr std::size_t obj_offset = bg_offset + BgFetcher::snapshot_size;
 constexpr std::size_t pixels_offset = obj_offset + ObjFetcher::snapshot_size;
 
 void check(bool condition, std::string_view message) {
@@ -120,6 +121,95 @@ void format_and_rejections() {
     check(!bus.import_ppu_state(wrong_scan) && snapshot(bus) == oam, "Sélection OAM dans le mauvais ordre");
 }
 
+void drawing_deadline() {
+    const Rom rom{};
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    bus.write_mcycle(0xff4d, 1);
+    check(bus.begin_stop(), "Préparation double vitesse");
+    while (bus.speed_switching()) bus.advance_speed_switch();
+    bus.write_mcycle(0xff40, 0x91);
+    while ((bus.peek(0xff41) & 3u) != 3) bus.idle_mcycle();
+    auto valid = snapshot(bus);
+    // Prélever un pipeline réel à deux pixels de la fin de ligne.
+    while (valid[renderer_offset + 5] < 158) {
+        bus.idle_mcycle();
+        valid = snapshot(bus);
+    }
+    check(valid[renderer_offset + 5] == 158, "Deux pixels restants");
+    auto edge = valid;
+    edge[lcd_offset + 4] = 143;
+    edge[lcd_offset + 5] = 0xc6; // Dot 454.
+    edge[lcd_offset + 6] = 1;
+    edge[renderer_offset + 10] = 0; // Pas de fenêtre en attente.
+    State whole(bus.snapshot_size());
+    check(bus.export_state(whole), "Export bus avant les refus");
+    const auto cycles = bus.mcycles(), dots = bus.dots();
+    irq.set_flags(0);
+    check(bus.export_state(whole), "État de référence avec IF acquitté");
+    constexpr auto ppu_offset = 10 + InterruptController::snapshot_size + Bus::memory_snapshot_size +
+        Bus::clock_snapshot_size + Bus::dma_snapshot_size + Bus::joypad_snapshot_size;
+    const auto reject = [&](const State& ppu) {
+        auto bad_bus = whole;
+        std::ranges::copy(ppu, bad_bus.begin() + static_cast<std::ptrdiff_t>(ppu_offset));
+        check(!bus.import_ppu_state(ppu) && snapshot(bus) == valid &&
+              !bus.import_state(bad_bus) && bus.export_state(bad_bus) && bad_bus == whole &&
+              bus.mcycles() == cycles && bus.dots() == dots && irq.flags() == 0xe0,
+              "Pipeline impossible refusé atomiquement par PPU et bus");
+    };
+    auto empty = edge;
+    std::fill_n(empty.begin() + static_cast<std::ptrdiff_t>(bg_offset), BgFetcher::snapshot_size, 0);
+    empty[bg_offset] = 1; // FIFO vide, phase tile 0 : six dots avant les premiers pixels.
+    reject(empty);
+    auto warm = edge;
+    warm[renderer_offset + 6] = 1;
+    reject(warm);
+    auto obj = edge;
+    obj[obj_offset + 1] = 1;
+    obj[obj_offset + 10] = 167;
+    obj[obj_offset + 14] = 0; // OBJ visible, fetch non commencé.
+    reject(obj);
+    auto window = edge;
+    window[lcd_offset + 1] |= 0x20;
+    window[renderer_offset + 4] = 165;
+    window[renderer_offset + 10] = 2;
+    reject(window);
+
+    // Les deux derniers pixels réellement disponibles doivent rester acceptés.
+    check(bus.import_ppu_state(edge) && snapshot(bus) == edge, "Frontière exacte acceptée");
+    auto edge_bus = whole;
+    std::ranges::copy(edge, edge_bus.begin() + static_cast<std::ptrdiff_t>(ppu_offset));
+    check(bus.import_state(edge_bus) && snapshot(bus) == edge, "Frontière exacte via bus");
+    bus.idle_mcycle();
+    const auto vblank = snapshot(bus);
+    check(bus.peek(0xff44) == 144 && (bus.peek(0xff41) & 3u) == 1 &&
+          vblank[renderer_offset + 5] == 160 && bus.export_state(whole),
+          "Fin au dernier dot et bus toujours exportable");
+}
+
+void live_line() {
+    const Rom rom{};
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    bus.write_mcycle(0xff43, 7);
+    bus.write_mcycle(0xff4b, 80);
+    for (unsigned i = 0; i < 10; ++i) {
+        bus.write_mcycle(static_cast<std::uint16_t>(0xfe00 + 4 * i), 16);
+        bus.write_mcycle(static_cast<std::uint16_t>(0xfe01 + 4 * i), static_cast<std::uint8_t>(8 + 15 * i));
+    }
+    bus.write_mcycle(0xff40, 0xf3);
+    while ((bus.peek(0xff41) & 3u) != 3) bus.idle_mcycle();
+    unsigned steps = 0;
+    while ((bus.peek(0xff41) & 3u) == 3 && steps < 94) {
+        if (steps == 12) bus.write_mcycle(0xff43, 3);
+        else if (steps == 20) bus.write_mcycle(0xff4b, 55);
+        else bus.idle_mcycle();
+        static_cast<void>(snapshot(bus));
+        ++steps;
+    }
+    check((bus.peek(0xff41) & 3u) == 0 && steps < 94, "Ligne réelle avec dix OBJ et écritures en mode 3");
+}
+
 void transfer_boundary(Bus& a, Bus& b, InterruptController& irq_a, InterruptController& irq_b) {
     std::array<std::uint8_t, Bus::memory_snapshot_size> memory{};
     std::array<std::uint8_t, Bus::clock_snapshot_size> clocks{};
@@ -183,6 +273,8 @@ void replay_frame(bool double_speed) {
 
 int main() {
     format_and_rejections();
+    drawing_deadline();
+    live_line();
     replay_frame(false);
     replay_frame(true);
 }

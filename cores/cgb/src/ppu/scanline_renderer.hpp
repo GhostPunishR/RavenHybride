@@ -53,6 +53,7 @@ private:
     void fetch_bg(unsigned line, std::uint8_t control, const Vram& vram) noexcept;
     [[nodiscard]] bool window_visible(std::uint8_t control) const noexcept;
     void reset_window() noexcept;
+    [[nodiscard]] bool can_finish_line(const Lcd& lcd) const noexcept;
 
     Framebuffer pixels_{};
     BgFetcher fetcher_;
