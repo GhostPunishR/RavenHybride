@@ -15,7 +15,9 @@ public:
     Machine(const Machine&) = delete;
     Machine& operator=(const Machine&) = delete;
 
-    [[nodiscard]] std::uint64_t step() { return cpu_.step(); }
+    [[nodiscard]] std::uint64_t step(std::optional<std::uint8_t>* executed_opcode = nullptr) {
+        return cpu_.step(executed_opcode);
+    }
     [[nodiscard]] const CpuState& cpu_state() const noexcept { return cpu_.state(); }
     [[nodiscard]] Bus& bus() noexcept { return bus_; }
     [[nodiscard]] const Bus& bus() const noexcept { return bus_; }

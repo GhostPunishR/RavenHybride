@@ -150,7 +150,8 @@ void Cpu::daa() noexcept {
         (subtract ? subtract_flag : 0) | (carry ? carry_flag : 0));
 }
 
-std::uint64_t Cpu::step() {
+std::uint64_t Cpu::step(std::optional<std::uint8_t>* executed_opcode) {
+    if (executed_opcode) executed_opcode->reset();
     const auto before = bus_.mcycles();
     if (bus_.speed_switching()) {
         bus_.advance_speed_switch();
@@ -185,6 +186,7 @@ std::uint64_t Cpu::step() {
         execute(opcode);
         // EI ne prend effet qu'après l'instruction suivante, sauf DI.
         if (enable_after && opcode != 0xf3) state_.ime = true;
+        if (executed_opcode) *executed_opcode = opcode;
     }
     return bus_.mcycles() - before;
 }

@@ -1082,3 +1082,23 @@ La sonde ROM utilise désormais la machine, avec les mêmes arguments, sorties e
 Les 48 suites passent en C++26 strict (GCC 14.2.0, O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Le test machine final passe aussi avec une pile limitée à 1 Mio. Les 14 scénarios locaux de sonde ROM sont identiques à la référence et entre builds strict et instrumenté. La revue indépendante de la composition ne signale pas de blocage. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : précision et compatibilité matérielles restent ouvertes.
 
 Prochaine tranche : validation du cœur complet à l'aide de scénarios ROM et suites publiques pertinentes, puis adaptation minimale.
+
+## Protocole de validation ROM Mooneye (phase 2)
+
+La sonde locale accepte désormais `--mooneye` avec le budget existant et, si nécessaire, `--test-entry`. Le profil par défaut reste CGB post-boot. L'observation facultative de `Cpu::step` (relayée par Machine) reçoit l'opcode principal uniquement après exécution réussie d'une instruction, sans lecture, cycle ni état persistant supplémentaire. Une interruption, un blocage DMA, HALT/STOP en attente, une pause KEY1 ou une exception ne fournit aucun opcode ; le préfixe CB reste distinct de son sous-opcode.
+
+Le protocole public décrit par [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite/blob/main/README.markdown#passfail-reporting) utilise LD B,B (40) et les registres B/C/D/E/H/L. La sonde reconnaît la signature de succès (3, 5, 8, 13, 21, 34) et celle d'échec (six 42 hexadécimaux), uniquement à l'instruction réellement exécutée. Les autres marqueurs sont ignorés. Aucun raccourci de timing, aucun code de la suite externe, aucune modification de LY ou du port série.
+
+```sh
+cgb_rom_probe /chemin/externe/test.gb 10000000 --mooneye
+```
+
+En mode Mooneye, `status=test_pass` renvoie un code de sortie nul, `test_fail`, `budget_reached`, `stopped` et les erreurs renvoient un code non nul. Un budget épuisé ou un STOP sans réveil constitue une absence de verdict, pas une preuve d'échec matériel. Le mode historique conserve ses sorties et codes de retour. Réserver ce protocole aux tests connus : une signature seule n'authentifie pas une ROM.
+
+La suite externe fournit des binaires préconstruits depuis son README. Conserver les ROM autorisées hors dépôt et enregistrer leur SHA-256, leur révision, le modèle CGB visé, le profil, le budget, le commit RavenHybride et la sortie. À ce stade, le chargeur exige encore un en-tête CGB natif 80/C0 ; les tests exigeant un autre modèle, un boot ROM réel ou le port série avant le marqueur restent hors validation. Le port série ne fait pas l'objet d'une simulation fictive pour faire passer les tests.
+
+Le contrat CLI est exercé par un test Python utilisant uniquement des ROM synthétiques temporaires (CTest si Python3 est disponible). Il contrôle les deux signatures, les budgets, STOP, les erreurs, les marqueurs non signés, les opérandes et sous-opcodes CB 40, le PC bloqué en HALT et les options invalides. Le test CPU vérifie l'observation exacte et l'absence de changement d'état, ainsi que les frontières IRQ, DMA, STOP et KEY1.
+
+Preuves locales : 48 suites C++ et le test CLI Python passent avec GCC 14.2.0 en C++26 strict (O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Les 14 scénarios de sonde historiques restent identiques à la référence et entre builds strict et instrumenté. Le test CPU en O0 passe avec une pile de 1 Mio (opcode_observation : 666768 octets selon GCC). Revue indépendante sans blocage. CMake indisponible localement : compilation directe, CI à confirmer. Les binaires Mooneye externes n'ont pas pu être récupérés dans cet environnement ; aucun test externe ni matériel physique n'est déclaré validé.
+
+Prochaine tranche : exécuter des ROM autorisées compatibles CGB dès qu'elles sont accessibles ; compléter les registres et le comportement série manquants si nécessaire, sans contourner les tests.

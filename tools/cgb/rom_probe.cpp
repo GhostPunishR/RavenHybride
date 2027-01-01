@@ -1,5 +1,6 @@
 #include "machine/machine.hpp"
 
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <cstdlib>
@@ -50,18 +51,34 @@ void report(const Machine& machine, std::uint64_t steps, std::string_view status
               << " if=0x" << unsigned(bus.peek(0xff0f)) << " ie=0x" << unsigned(bus.peek(0xffff))
               << "\nframebuffer_fnv1a64=0x" << framebuffer_hash(bus) << '\n';
 }
-int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile) {
+// Protocole public Mooneye : le résultat n'est interprété qu'après LD B,B.
+std::string_view mooneye_result(const CpuState& s) {
+    const std::array registers{s.b, s.c, s.d, s.e, s.h, s.l};
+    if (registers == std::array<std::uint8_t, 6>{3, 5, 8, 13, 21, 34}) return "test_pass";
+    if (registers == std::array<std::uint8_t, 6>{0x42, 0x42, 0x42, 0x42, 0x42, 0x42}) return "test_fail";
+    return {};
+}
+
+int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile, bool mooneye) {
     Machine machine(rom, Cartridge::ImageKind::validated, profile);
     const auto& bus = machine.bus();
     std::uint64_t steps{};
     try {
         while (steps < budget) {
             const auto before = bus.dots();
-            static_cast<void>(machine.step());
+            std::optional<std::uint8_t> opcode;
+            static_cast<void>(machine.step(mooneye ? &opcode : nullptr));
             ++steps;
+            if (opcode == 0x40) {
+                const auto result = mooneye_result(machine.cpu_state());
+                if (!result.empty()) {
+                    report(machine, steps, result);
+                    return result == "test_pass" ? EXIT_SUCCESS : EXIT_FAILURE;
+                }
+            }
             if (machine.cpu_state().stopped && bus.dots() == before) {
                 report(machine, steps, "stopped");
-                return EXIT_SUCCESS;
+                return mooneye ? EXIT_FAILURE : EXIT_SUCCESS;
             }
         }
     } catch (const std::exception& e) {
@@ -70,14 +87,27 @@ int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile) {
         return EXIT_FAILURE;
     }
     report(machine, steps, "budget_reached");
-    return EXIT_SUCCESS;
+    return mooneye ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3 && (argc != 4 || std::string_view(argv[3]) != "--test-entry")) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps> [--test-entry]\n";
+    if (argc < 3 || argc > 5) {
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps> [--test-entry] [--mooneye]\n";
         return EXIT_FAILURE;
+    }
+    auto profile = Bus::BootProfile::cgb_post_boot;
+    bool mooneye = false;
+    for (int i = 3; i < argc; ++i) {
+        const std::string_view option(argv[i]);
+        if (option == "--test-entry" && profile == Bus::BootProfile::cgb_post_boot)
+            profile = Bus::BootProfile::test_entry;
+        else if (option == "--mooneye" && !mooneye)
+            mooneye = true;
+        else {
+            std::cerr << "Option inconnue ou dupliquée\n";
+            return EXIT_FAILURE;
+        }
     }
     std::uint64_t budget{};
     const std::string_view arg(argv[2]);
@@ -92,8 +122,7 @@ int main(int argc, char** argv) {
             std::cerr << "ROM illisible ou taille hors limites (32 Kio à 8 Mio)\n";
             return EXIT_FAILURE;
         }
-        const auto profile = argc == 4 ? Bus::BootProfile::test_entry : Bus::BootProfile::cgb_post_boot;
-        return run_probe(rom, budget, profile);
+        return run_probe(rom, budget, profile, mooneye);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return EXIT_FAILURE;

@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace ravenhybride::cgb {
@@ -38,7 +39,8 @@ public:
     }
 
     [[nodiscard]] const CpuState& state() const noexcept { return state_; }
-    [[nodiscard]] std::uint64_t step();
+    // Opcode principal exécuté, absent si le step ne termine aucune instruction.
+    [[nodiscard]] std::uint64_t step(std::optional<std::uint8_t>* executed_opcode = nullptr);
 
     // Bloc CPU v1 uniquement, à une frontière de step(). Aucun cycle ajouté.
     static constexpr std::size_t snapshot_size = 14;
