@@ -1120,3 +1120,13 @@ Les tests couvrent les quatre fréquences, les profils synthétique/post-boot, l
 Preuves locales : 49 suites C++ et le test CLI Python passent en C++26 strict (GCC 14.2.0, O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Les versions finales du test série passent dans les deux configurations. Les tests série, bus et machine en O0 passent avec une pile limitée à 1 Mio. Les 14 scénarios historiques de sonde sont identiques à la référence et entre builds strict et instrumenté. Revue indépendante sans blocage. CMake indisponible localement : compilation directe, CI à confirmer. Aucune ROM publique externe ni machine physique testée : la validation matérielle série reste ouverte.
 
 Prochaine tranche : validation ROM publique compatible CGB lorsque disponible, puis intégration minimale du cœur et corrections ciblées des différences matérielles.
+
+## Premier SDK C minimal (phase 2)
+
+Le [SDK C CGB](cgb-sdk.md) expose une ABI C version 1 depuis `sdk/`, avec la cible statique `raven_cgb_sdk`. Il possède un handle opaque sur Machine, charge la ROM validée, avance jusqu'à VBlank avec budget borné, copie le framebuffer RGB555, adapte les échantillons stéréo à PCM16, transmet JOYP et réutilise les codecs d'état et de batterie. Les exceptions sont confinées à la frontière ; un step en défaut impose une restauration complète valide ou la destruction. La machine et les formats d'état matériels restent inchangés.
+
+Le nouveau test C17 est lié aux bibliothèques statiques compilées en C++26 ; il couvre le chargement, la propriété de la ROM, les handles indépendants, les trames, RGB555, PCM16 groupé, les entrées, les tailles, les budgets, STOP, LCD éteint, les erreurs, les blocs RAM/RTC et le rejeu de l'état. Les dix symboles C publics sont non manglés. Le SDK ne crée aucun runtime, aucun thread hôte, aucun code Libretro ni dépendance externe.
+
+Preuves locales : GCC/G++ 14.2.0, C17/C++26 strict (-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, O2), archives statiques et liaison avec le runtime C++, puis ASan/UBSan (detect_leaks=0). Le test SDK final passe dans les deux configurations ; il passe également en O0 avec une pile de 1 Mio. Les 50 vérifications synthétiques de la tranche série (49 C++ et CLI Python) ont été réexécutées sur le cœur inchangé dans les deux configurations : 51 vérifications au total avec le SDK. Revue indépendante sans blocage. CMake indisponible localement, compilation et liaison directes ; CI plateforme à confirmer. Aucune ROM publique externe ni machine physique testée.
+
+Prochaine tranche : validation ROM publique compatible CGB lorsqu'accessible et correction des divergences ; préparer la compatibilité DMG sans remplacer le cœur CGB.

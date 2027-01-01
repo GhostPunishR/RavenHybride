@@ -1,0 +1,41 @@
+# SDK C CGB (ABI v1)
+
+Le SDK minimal dans `sdk/` adapte la machine CGB existante sans dupliquer sa logique matérielle. La cible CMake `raven_cgb_sdk` est une bibliothèque statique. Le seul en-tête public est `ravenhybride/cgb.h` ; il ne dépend d'aucun type C++ interne. L'ABI C emploie des types de largeur explicite, un handle opaque, des constantes numériques et des opérations groupées. L'intégrateur hors CMake doit lier le SDK, le cœur `raven_cgb` et le runtime C++. Aucune bibliothèque partagée, liaison Rust de production ou distribution n'est ajoutée à cette étape.
+
+## Intégration
+
+Pour un exécutable C ou C++ dans le build CMake du projet :
+
+```cmake
+target_link_libraries(mon_executable PRIVATE raven_cgb_sdk)
+```
+
+Le test `tests/sdk/cgb_sdk_test.c` est un consommateur C17 réel, compilé séparément puis lié à la bibliothèque C++26.
+
+## Contrats
+
+- `raven_cgb_abi_version` expose la version de l'interface, distincte des versions de sauvegarde.
+- `raven_cgb_create` charge une ROM CGB native validée au profil post-boot. Elle est copiée et le handle possède la machine ; le pointeur du client peut ensuite être libéré. Un échec rend un handle nul. `raven_cgb_destroy` est la seule libération du handle, et accepte NULL.
+- `raven_cgb_run_frame` avance jusqu'à la prochaine entrée VBlank, avec un budget obligatoire de 1 à 1000000 appels de step. Le compteur de sortie indique les appels terminés (attentes comprises). Une limite épuisée ou un STOP sans avance ne simule pas de trame : la machine conserve le temps réellement avancé. Il est possible de poursuivre avec un autre budget ou d'injecter une entrée. LCD éteint, aucune fausse trame n'est annoncée.
+- `raven_cgb_set_buttons` applique les huit bits d'entrée JOYP, selon les constantes du header.
+- `raven_cgb_copy_video` copie exactement 23040 pixels RGB555 (R bits 0 à 4, G 5 à 9, B 10 à 14), dans l'ordre des lignes. En dehors de la fin de trame, le buffer peut refléter un dessin en cours.
+- `raven_cgb_read_audio` retire au plus la capacité demandée de trames stéréo L/R entrelacées PCM16 à 48000 Hz, sans avancer le temps. La capacité est exprimée en paires L/R, pas en valeurs individuelles. La conversion entière adapte ±960 unités DAC filtrées à ±32767 et conserve une marge pour les transitoires. Une capacité nulle ne consomme rien. Le cœur possède une FIFO bornée ; la vider régulièrement, idéalement après chaque trame.
+- `raven_cgb_blob_size`, `raven_cgb_read_blob` et `raven_cgb_write_blob` couvrent l'état complet, la RAM batterie et le RTC batterie. Les tailles exactes sont en octets ; zéro signifie bloc absent ou type invalide. Les codecs existants, dont l'enveloppe machine v2, sont réutilisés sans copie de ROM ni modification de leurs formats. Les états exigent la même ROM et le même profil. Un import invalide est refusé atomiquement.
+
+Les appels se font séquentiellement, avec des handles vivants et des tampons valides, correctement alignés, suffisamment grands et sans chevauchement. Deux handles possèdent des machines distinctes ; le SDK n'ajoute pas de thread hôte. Aucun pointeur vers l'état interne n'est exposé.
+
+## Résultats et erreurs
+
+| Résultat | Signification |
+| --- | --- |
+| OK | Opération effectuée, ou VBlank atteint |
+| INVALID_ARGUMENT | Pointeur nul interdit, taille incorrecte, budget ou type invalide |
+| INVALID_DATA | ROM ou bloc rejeté par le codec |
+| NO_MEMORY | Allocation de la machine ou de la ROM impossible |
+| FAULT | Exception confinée à la frontière C ou handle en défaut |
+| LIMIT_REACHED | Budget de step épuisé, sans nouvelle trame |
+| STOPPED | CPU en STOP sans avance du temps |
+
+Une exception pendant step peut avoir avancé une partie de l'instruction. Le handle est alors marqué en défaut, les opérations ordinaires sont refusées et aucune sauvegarde potentiellement incohérente n'est exportée. La taille du bloc d'état reste interrogeable pour permettre la restauration atomique d'un état complet valide, qui réactive le handle ; sinon il doit être détruit. Aucun C++ throw ne franchit l'ABI.
+
+Ce SDK ne constitue pas un frontend Libretro, un moteur JIT ou un nouveau runtime. Il ne valide pas à lui seul la compatibilité matérielle du CGB ni le mode DMG.
