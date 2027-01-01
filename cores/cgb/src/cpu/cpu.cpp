@@ -182,7 +182,15 @@ std::uint64_t Cpu::step(std::optional<std::uint8_t>* executed_opcode) {
     } else {
         const bool enable_after = state_.ei_pending;
         state_.ei_pending = false;
+        const auto opcode_address = state_.pc;
         const auto opcode = fetch_opcode();
+        // Sur CGB, une IRQ apparue durant le fetch annule même DI.
+        // Le fetch consommé précède les cinq cycles du dispatch.
+        if (state_.ime && interrupts_.pending() != 0) {
+            state_.pc = opcode_address;
+            service_interrupt();
+            return bus_.mcycles() - before;
+        }
         execute(opcode);
         // EI ne prend effet qu'après l'instruction suivante, sauf DI.
         if (enable_after && opcode != 0xf3) state_.ime = true;

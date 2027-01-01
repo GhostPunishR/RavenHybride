@@ -29,14 +29,15 @@ struct Fixture {
         : bus(rom, irq, Cartridge::ImageKind::synthetic), cpu(bus, irq) {}
 
     void prepare(std::uint16_t pc, std::uint16_t sp, std::uint8_t ie, std::uint8_t flags,
-                 bool doubled, std::uint8_t divider = 0, bool timer = false) {
+                 bool doubled, std::uint8_t divider = 0, bool timer = false,
+                 std::uint8_t cpu_flags = 1) {
         CpuBytes state{};
         check(cpu.export_state(state), "Export CPU");
         state[9] = static_cast<std::uint8_t>(sp);
         state[10] = static_cast<std::uint8_t>(sp >> 8);
         state[11] = static_cast<std::uint8_t>(pc);
         state[12] = static_cast<std::uint8_t>(pc >> 8);
-        state[13] = 1; // IME
+        state[13] = cpu_flags;
         check(cpu.import_state(state), "Préparation CPU");
         Clock clock{};
         check(bus.export_clock_state(clock), "Export horloges");
@@ -121,6 +122,64 @@ void late_requests(bool doubled) {
     last.dispatch(doubled, 0x50, 0xfffc, 4, 0);
 }
 
+void fetch_races(bool doubled) {
+    // Overflow au cycle de préparation, reload et IF.2 pendant le fetch.
+    for (const std::uint8_t instruction : std::array<std::uint8_t, 6>{
+             0x00, 0x3c, 0xf3, 0xcb, 0x76, 0x10}) {
+        Rom rom{};
+        rom[0x100] = instruction;
+        rom[0x101] = 0x07;
+        rom[0x50] = 0xd9; // RETI
+        Fixture f(rom);
+        f.prepare(0x100, 0xfffe, 4, 0, doubled, 12, true);
+        f.bus.idle_mcycle();
+        check(f.irq.pending() == 0 && f.bus.peek(0xff05) == 0,
+              "IRQ absente avant fetch");
+        const auto dots = f.bus.dots();
+        std::optional<std::uint8_t> opcode = 0x40;
+        check(f.cpu.step(&opcode) == 6 && !opcode &&
+              f.bus.dots() - dots == (doubled ? 12u : 24u),
+              "Fetch annulé, puis cinq cycles IRQ");
+        check(f.cpu.state().pc == 0x50 && f.cpu.state().sp == 0xfffc &&
+              f.cpu.state().a == 0 && !f.cpu.state().ime && !f.cpu.state().halted &&
+              !f.cpu.state().stopped && !f.cpu.state().halt_bug &&
+              f.bus.peek(0xfffc) == 0 && f.bus.peek(0xfffd) == 1 &&
+              f.irq.pending() == 0, "Opcode non exécuté, adresse de fetch empilée");
+        check(f.cpu.step() == 4 && f.cpu.state().pc == 0x100 && f.cpu.state().ime,
+              "RETI revient sur opcode annulé");
+    }
+}
+
+void fetch_guards(bool doubled) {
+    Rom rom{};
+    rom[0x100] = 0x3e; // LD A,$42
+    rom[0x101] = 0x42;
+    for (const std::uint8_t flags : std::array<std::uint8_t, 3>{0, 1, 2}) {
+        Fixture f(rom);
+        // IME=0, IE masqué, ou EI en attente : l'instruction doit s'exécuter.
+        f.prepare(0x100, 0xfffe, flags == 1 ? 0 : 4, 0, doubled, 12, true, flags);
+        f.bus.idle_mcycle();
+        std::optional<std::uint8_t> opcode;
+        check(f.cpu.step(&opcode) == 2 && opcode == 0x3e &&
+              f.cpu.state().a == 0x42 && f.cpu.state().pc == 0x102 &&
+              f.cpu.state().ime == (flags != 0) && !f.cpu.state().ei_pending &&
+              f.irq.flags() == 0xe4, "Masques et EI protègent le fetch");
+        if (flags == 2)
+            check(f.cpu.step() == 5 && f.cpu.state().pc == 0x50,
+                  "IRQ au step suivant après EI différé");
+    }
+
+    Fixture late(rom);
+    // Overflow pendant fetch, reload pendant lecture de l'opérande.
+    late.prepare(0x100, 0xfffe, 4, 0, doubled, 12, true);
+    std::optional<std::uint8_t> opcode;
+    check(late.cpu.step(&opcode) == 2 && opcode == 0x3e &&
+          late.cpu.state().a == 0x42 && late.cpu.state().pc == 0x102 &&
+          late.irq.pending() == 4, "IRQ pendant opérande ne coupe pas instruction");
+    check(late.cpu.step() == 5 && late.cpu.state().pc == 0x50 &&
+          late.bus.peek(0xfffc) == 2, "Retour après instruction terminée");
+}
+
 void programmed_cancellation() {
     Rom rom{};
     constexpr std::array<std::uint8_t, 11> program{
@@ -147,5 +206,7 @@ int main() {
         stack_registers(doubled);
         timer_races(doubled);
         late_requests(doubled);
+        fetch_races(doubled);
+        fetch_guards(doubled);
     }
 }
