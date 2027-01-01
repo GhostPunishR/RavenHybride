@@ -25,7 +25,7 @@ def check(probe, path, program, status, success, steps, *options, budget=20):
     )
     fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
     if ((result.returncode == 0) != success or fields.get("status") != status
-            or fields.get("steps") != str(steps)):
+            or (steps is not None and fields.get("steps") != str(steps))):
         raise AssertionError((options, status, success, steps, result.returncode, result.stdout, result.stderr))
 
 
@@ -46,6 +46,12 @@ def main(probe):
         check(probe, path, passed + b"\x76" + marker, "budget_reached", False, 20, "--mooneye", "--test-entry")
         check(probe, path, passed + b"\x10\x00" + marker, "stopped", False, 8, "--mooneye", "--test-entry")
         check(probe, path, passed + b"\xd3" + marker, "error", False, 6, "--mooneye")
+        # Programme original : envoyer un octet, attendre SC.7 bas, contrôler SB.
+        serial = bytes((0x3E, 0x41, 0xE0, 0x01, 0x3E, 0x83, 0xE0, 0x02,
+                        0xF0, 0x02, 0xCB, 0x7F, 0x20, 0xFA, 0xF0, 0x01,
+                        0xFE, 0xFF, 0x20, 0x0D))
+        check(probe, path, serial + passed + marker + failed + marker,
+              "test_pass", True, None, "--mooneye", "--test-entry", budget=100)
         for options in (("--mooneye", "--mooneye"), ("--test-entry", "--test-entry"), ("--invalid",)):
             result = subprocess.run([probe, str(path), "20", *options], capture_output=True, timeout=15)
             if result.returncode == 0:

@@ -44,8 +44,8 @@ void format_and_rejections() {
     a->bus().write_mcycle(0xc000, 0x91);
     a->bus().write_mcycle(0xffff, 0x15);
     const auto saved = snapshot(*a);
-    check(Machine::fixed_snapshot_size == 112414 && saved[0] == 1 && saved[1] == 1 &&
-          saved[2] == 1 && saved[bus_offset] == 1, "Enveloppe et CPU v1");
+    check(Machine::fixed_snapshot_size == 112418 && saved[0] == 2 && saved[1] == 1 &&
+          saved[2] == 1 && saved[bus_offset] == 2, "Enveloppe v2, CPU v1");
     State bus_bytes(a->bus().snapshot_size());
     check(a->bus().export_state(bus_bytes) &&
           std::ranges::equal(bus_bytes, std::span{saved}.subspan(bus_offset)), "Bloc bus inchangé");
@@ -58,6 +58,9 @@ void format_and_rejections() {
         bad[index] ^= index == 3 ? 1u : 0x80u;
         check(!b->import_state(bad) && snapshot(*b) == before, "Refus atomique de chaque enveloppe");
     }
+    bad = saved;
+    bad[0] = 1;
+    check(!b->import_state(bad) && snapshot(*b) == before, "Version machine v1 refusée");
     bad.push_back(0);
     check(!b->import_state(bad) && !b->import_state(std::span{saved}.first(saved.size() - 1)) &&
           !b->import_state({}) && snapshot(*b) == before, "Refus de taille");

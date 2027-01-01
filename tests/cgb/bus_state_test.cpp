@@ -19,6 +19,7 @@ constexpr std::size_t dma_offset = clock_offset + Bus::clock_snapshot_size;
 constexpr std::size_t joy_offset = dma_offset + Bus::dma_snapshot_size;
 constexpr std::size_t ppu_offset = joy_offset + Bus::joypad_snapshot_size;
 constexpr std::size_t apu_offset = ppu_offset + Bus::ppu_snapshot_size;
+constexpr std::size_t serial_offset = apu_offset + Bus::apu_snapshot_size;
 
 void check(bool condition, std::string_view message) {
     if (!condition) {
@@ -85,11 +86,11 @@ void format_and_rejections() {
     Bus a(rom, irq_a), b(rom, irq_b);
     configure(a);
     const auto saved = snapshot(a);
-    check(Bus::fixed_snapshot_size == 112399 && saved.size() == Bus::fixed_snapshot_size + a.cartridge_snapshot_size() &&
-          saved[0] == 1 && saved[1] == 0, "Enveloppe et taille dynamique");
+    check(Bus::fixed_snapshot_size == 112403 && saved.size() == Bus::fixed_snapshot_size + a.cartridge_snapshot_size() &&
+          saved[0] == 2 && saved[1] == 0, "Enveloppe et taille dynamique");
     check(saved[irq_offset] == 1 && saved[memory_offset] == 1 && saved[clock_offset] == 1 &&
           saved[dma_offset] == 1 && saved[joy_offset] == 1 && saved[ppu_offset] == 1 &&
-          saved[apu_offset] == 1 && saved[Bus::fixed_snapshot_size] == 1, "Version de chaque sous-bloc");
+          saved[apu_offset] == 1 && saved[serial_offset] == 1 && saved[Bus::fixed_snapshot_size] == 1, "Version de chaque sous-bloc");
     State cart(a.cartridge_snapshot_size());
     check(a.export_cartridge_state(cart) && std::ranges::equal(cart, std::span{saved}.last(cart.size())),
           "Bloc cartouche inchangé en fin d'enveloppe");
@@ -108,12 +109,15 @@ void format_and_rejections() {
           !b.import_state(std::span{extra}.first(saved.size() - 1)) && snapshot(b) == before,
           "Import taille invalide");
     for (const auto offset : {std::size_t{0}, std::size_t{1}, std::size_t{2}, irq_offset, memory_offset,
-                              clock_offset, dma_offset, joy_offset, ppu_offset, apu_offset, Bus::fixed_snapshot_size}) {
+                              clock_offset, dma_offset, joy_offset, ppu_offset, apu_offset, serial_offset, Bus::fixed_snapshot_size}) {
         auto bad = saved;
         bad[offset] ^= 0x80;
         check(!b.import_state(bad) && snapshot(b) == before, "Refus atomique de chaque bloc");
     }
     auto bad = saved;
+    bad[0] = 1;
+    check(!b.import_state(bad) && snapshot(b) == before, "Version bus v1 refusée");
+    bad = saved;
     bad[Bus::fixed_snapshot_size + 4] = 0xff;
     check(!b.import_state(bad) && snapshot(b) == before, "Dernier contrôleur RTC invalide");
     bad = saved;

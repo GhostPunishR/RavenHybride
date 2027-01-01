@@ -189,3 +189,7 @@ add_test(NAME cgb_bus_state COMMAND cgb_bus_state_test)
 add_executable(cgb_machine_state_test machine_state_test.cpp)
 target_link_libraries(cgb_machine_state_test PRIVATE raven_cgb)
 add_test(NAME cgb_machine_state COMMAND cgb_machine_state_test)
+
+add_executable(cgb_serial_test serial_test.cpp)
+target_link_libraries(cgb_serial_test PRIVATE raven_cgb)
+add_test(NAME cgb_serial COMMAND cgb_serial_test)

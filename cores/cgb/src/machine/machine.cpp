@@ -14,12 +14,12 @@ bool Machine::export_state(std::span<std::uint8_t> bytes) const noexcept {
     if (bytes.size() != snapshot_size() ||
         (bus_.speed_switching() && !allows_speed_switch(cpu_.state())) ||
         !bus_.export_state(bytes.subspan(bus_offset))) return false;
-    bytes[0] = 1;
+    bytes[0] = 2;
     return cpu_.export_state(bytes.subspan(1, Cpu::snapshot_size));
 }
 
 bool Machine::import_state(std::span<const std::uint8_t> bytes) noexcept {
-    if (bytes.size() != snapshot_size() || bytes[0] != 1) return false;
+    if (bytes.size() != snapshot_size() || bytes[0] != 2) return false;
     auto candidate = cpu_;
     const auto cpu = bytes.subspan(1, Cpu::snapshot_size);
     // Le candidat conserve les références mais le codec CPU ne les utilise pas.

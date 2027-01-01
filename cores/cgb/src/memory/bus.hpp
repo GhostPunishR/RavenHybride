@@ -5,6 +5,7 @@
 #include "dma/oam_dma.hpp"
 #include "dma/vram_dma.hpp"
 #include "input/joypad.hpp"
+#include "serial/serial_port.hpp"
 #include "interrupts/interrupt_controller.hpp"
 #include "timers/timer.hpp"
 #include "ppu/palette_ram.hpp"
@@ -46,6 +47,8 @@ public:
     void advance_speed_switch();
 
     void set_buttons(std::uint8_t pressed) noexcept { joypad_.set_buttons(pressed); }
+    [[nodiscard]] bool serial_outgoing_bit() const noexcept { return serial_.outgoing_bit_high(); }
+    void clock_serial_external(bool incoming_high) noexcept { serial_.clock_external_bit(incoming_high); }
     [[nodiscard]] bool rumble_active() const noexcept { return cartridge_.rumble_active(); }
     [[nodiscard]] bool joypad_active() const noexcept { return joypad_.active(); }
     [[nodiscard]] bool take_stop_wake() noexcept { return joypad_.take_wake(); }
@@ -110,6 +113,14 @@ public:
         return joypad_.import_state(bytes);
     }
 
+    static constexpr std::size_t serial_snapshot_size = SerialPort::snapshot_size;
+    [[nodiscard]] bool export_serial_state(std::span<std::uint8_t> bytes) const noexcept {
+        return serial_.export_state(bytes);
+    }
+    [[nodiscard]] bool import_serial_state(std::span<const std::uint8_t> bytes) noexcept {
+        return serial_.import_state(bytes);
+    }
+
     // LCD et palettes uniquement : le pipeline graphique reste dans le rendu.
     static constexpr std::size_t lcd_palette_snapshot_size = 1 + Lcd::snapshot_size + 2 * PaletteRam::snapshot_size;
     [[nodiscard]] bool export_lcd_palette_state(std::span<std::uint8_t> bytes) const noexcept;
@@ -163,7 +174,7 @@ public:
     // État du bus et de ses périphériques, hors CPU. La ROM doit déjà être chargée.
     static constexpr std::size_t fixed_snapshot_size = 10 + InterruptController::snapshot_size +
         memory_snapshot_size + clock_snapshot_size + dma_snapshot_size + joypad_snapshot_size +
-        ppu_snapshot_size + apu_snapshot_size;
+        ppu_snapshot_size + apu_snapshot_size + serial_snapshot_size;
     [[nodiscard]] std::size_t snapshot_size() const noexcept { return fixed_snapshot_size + cartridge_snapshot_size(); }
     [[nodiscard]] bool export_state(std::span<std::uint8_t> bytes) const noexcept;
     [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes) noexcept;
@@ -174,6 +185,7 @@ public:
 private:
     friend class Machine;
     [[nodiscard]] bool import_state(std::span<const std::uint8_t> bytes, bool allow_speed_switch) noexcept;
+    static constexpr std::uint16_t post_boot_divider = 0x2674;
     static constexpr unsigned speed_switch_periods = 2050;
     [[nodiscard]] unsigned dots_per_mcycle() const noexcept { return double_speed_ ? 2u : 4u; }
     [[nodiscard]] std::uint8_t key1() const noexcept;
@@ -192,6 +204,7 @@ private:
     std::array<std::uint8_t, 0x7f> hram_{};
     InterruptController& interrupts_;
     Joypad joypad_;
+    SerialPort serial_;
     Timer timer_;
     Apu apu_;
     OamDma oam_dma_;

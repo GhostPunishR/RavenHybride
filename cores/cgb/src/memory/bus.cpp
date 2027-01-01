@@ -13,7 +13,8 @@ constexpr std::size_t dma_offset = clock_offset + Bus::clock_snapshot_size;
 constexpr std::size_t joypad_offset = dma_offset + Bus::dma_snapshot_size;
 constexpr std::size_t ppu_offset = joypad_offset + Bus::joypad_snapshot_size;
 constexpr std::size_t apu_offset = ppu_offset + Bus::ppu_snapshot_size;
-static_assert(apu_offset + Bus::apu_snapshot_size == Bus::fixed_snapshot_size);
+constexpr std::size_t serial_offset = apu_offset + Bus::apu_snapshot_size;
+static_assert(serial_offset + Bus::serial_snapshot_size == Bus::fixed_snapshot_size);
 
 std::uint64_t read_u64(std::span<const std::uint8_t> bytes) noexcept {
     std::uint64_t value = 0;
@@ -60,8 +61,8 @@ bool valid_clock(std::span<const std::uint8_t> bytes, unsigned max_switch_period
 
 Bus::Bus(std::span<const std::uint8_t> rom, InterruptController& interrupts, Cartridge::ImageKind kind,
          BootProfile profile)
-    : cartridge_(rom, kind), boot_profile_(profile), interrupts_(interrupts), joypad_(interrupts),
-      timer_(interrupts, profile == BootProfile::cgb_post_boot ? 0x2674 : 0),
+    : cartridge_(rom, kind), boot_profile_(profile), interrupts_(interrupts), joypad_(interrupts), serial_(interrupts),
+      timer_(interrupts, profile == BootProfile::cgb_post_boot ? post_boot_divider : 0),
       oam_dma_(profile == BootProfile::cgb_post_boot ? 0 : 0xff), lcd_(interrupts) {
     if (profile != BootProfile::cgb_post_boot) return;
     if (kind != Cartridge::ImageKind::validated)
@@ -164,7 +165,7 @@ bool Bus::import_ppu_state(std::span<const std::uint8_t> bytes) noexcept {
 bool Bus::export_state(std::span<std::uint8_t> bytes) const noexcept {
     if (bytes.size() != snapshot_size() || !renderer_.matches_lcd(lcd_) ||
         (speed_switching() && !timer_.divider_is_zero()) || !apu_.matches_clock(dots_, apu_divider_high())) return false;
-    bytes[0] = 1;
+    bytes[0] = 2;
     bytes[1] = static_cast<std::uint8_t>(boot_profile_ == BootProfile::cgb_post_boot ? 1 : 0);
     for (unsigned i = 0; i < 8; ++i)
         bytes[2 + i] = static_cast<std::uint8_t>(cartridge_.rom_fingerprint() >> (8u * i));
@@ -175,6 +176,7 @@ bool Bus::export_state(std::span<std::uint8_t> bytes) const noexcept {
            export_joypad_state(bytes.subspan(joypad_offset, joypad_snapshot_size)) &&
            export_ppu_state(bytes.subspan(ppu_offset, ppu_snapshot_size)) &&
            export_apu_state(bytes.subspan(apu_offset, apu_snapshot_size)) &&
+           export_serial_state(bytes.subspan(serial_offset, serial_snapshot_size)) &&
            export_cartridge_state(bytes.subspan(fixed_snapshot_size));
 }
 
@@ -183,7 +185,7 @@ bool Bus::import_state(std::span<const std::uint8_t> bytes) noexcept {
 }
 
 bool Bus::import_state(std::span<const std::uint8_t> bytes, bool allow_speed_switch) noexcept {
-    if (bytes.size() != snapshot_size() || bytes[0] != 1 ||
+    if (bytes.size() != snapshot_size() || bytes[0] != 2 ||
         bytes[1] != (boot_profile_ == BootProfile::cgb_post_boot ? 1 : 0) ||
         read_u64(bytes.subspan(2, 8)) != cartridge_.rom_fingerprint()) return false;
     const auto memory = bytes.subspan(memory_offset, memory_snapshot_size);
@@ -194,6 +196,7 @@ bool Bus::import_state(std::span<const std::uint8_t> bytes, bool allow_speed_swi
     InterruptController irq;
     Timer timer(irq);
     Joypad joypad(irq);
+    SerialPort serial(irq);
     Lcd lcd(irq);
     OamDma oam;
     VramDma vram;
@@ -204,7 +207,8 @@ bool Bus::import_state(std::span<const std::uint8_t> bytes, bool allow_speed_swi
         !valid_memory(memory) || !valid_clock(clock, speed_switch_periods, timer) ||
         !decode_dma(bytes.subspan(dma_offset, dma_snapshot_size), oam, vram) ||
         !joypad.import_state(joy) || !decode_ppu(ppu, lcd, bg, obj, renderer) ||
-        !apu.import_state(bytes.subspan(apu_offset, apu_snapshot_size))) return false;
+        !apu.import_state(bytes.subspan(apu_offset, apu_snapshot_size)) ||
+        !serial.import_state(bytes.subspan(serial_offset, serial_snapshot_size))) return false;
     const auto dots = read_u64(clock.subspan(9, 8));
     const bool divider_high = (timer.read_div() & ((clock[19] & 1u) != 0 ? 0x20u : 0x10u)) != 0;
     if ((switch_remaining(clock) != 0 && (!allow_speed_switch || !timer.divider_is_zero())) ||
@@ -216,6 +220,7 @@ bool Bus::import_state(std::span<const std::uint8_t> bytes, bool allow_speed_swi
     (void)import_memory_state(memory);
     (void)import_clock_state(clock);
     (void)joypad_.import_state(joy);
+    (void)import_serial_state(bytes.subspan(serial_offset, serial_snapshot_size));
     (void)lcd_.import_state(ppu.subspan(2, Lcd::snapshot_size));
     oam_dma_ = oam;
     vram_dma_ = vram;
@@ -241,6 +246,8 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     if (address >= 0xfe00 && address < 0xfea0) return oam_[address - 0xfe00];
     if (address >= 0xff80 && address < 0xffff) return hram_[address - 0xff80];
     if (address == 0xff00) return joypad_.read();
+    if (address == 0xff01) return serial_.read_data();
+    if (address == 0xff02) return serial_.read_control();
     if (address == 0xff04) return timer_.read_div();
     if (address == 0xff05) return timer_.read_tima();
     if (address == 0xff06) return timer_.read_tma();
@@ -297,6 +304,7 @@ void Bus::tick_mcycle(bool halted) {
     apu_.tick(dots);
     const bool divider_high = apu_divider_high();
     timer_.tick_mcycle();
+    serial_.tick_mcycle(mcycles_ + (boot_profile_ == BootProfile::cgb_post_boot ? post_boot_divider / 4u : 0u));
     if (divider_high && !apu_divider_high()) apu_.clock_divider_falling_edge();
     oam_dma_.tick_mcycle([this](std::uint16_t address) { return peek(address); },
         [this](unsigned index, std::uint8_t value) { oam_[index] = value; });
@@ -341,6 +349,10 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
         hram_[address - 0xff80] = value;
     } else if (address == 0xff00) {
         joypad_.write(value);
+    } else if (address == 0xff01) {
+        serial_.write_data(value);
+    } else if (address == 0xff02) {
+        serial_.write_control(value);
     } else if (address == 0xff04) {
         reset_divider();
     } else if (address == 0xff05) {
