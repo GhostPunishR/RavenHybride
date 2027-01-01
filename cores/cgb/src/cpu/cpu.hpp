@@ -71,7 +71,7 @@ private:
     void execute_low(std::uint8_t opcode);
     void execute_high(std::uint8_t opcode);
     void execute_cb();
-    void service_interrupt(std::uint8_t pending);
+    void service_interrupt();
 
     Bus& bus_;
     InterruptController& interrupts_;

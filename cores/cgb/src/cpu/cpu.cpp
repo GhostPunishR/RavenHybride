@@ -178,7 +178,7 @@ std::uint64_t Cpu::step(std::optional<std::uint8_t>* executed_opcode) {
         return bus_.mcycles() - before;
     }
     if (state_.ime && pending != 0) {
-        service_interrupt(pending);
+        service_interrupt();
     } else {
         const bool enable_after = state_.ei_pending;
         state_.ei_pending = false;
@@ -465,11 +465,7 @@ void Cpu::execute_cb() {
     }
 }
 
-void Cpu::service_interrupt(std::uint8_t pending) {
-    // Requête déjà présente à la frontière d'instruction. Les courses avec
-    // les périphériques pendant les cinq M-cycles restent à modéliser.
-    const auto index = std::countr_zero(static_cast<unsigned>(pending));
-    const auto mask = static_cast<std::uint8_t>(1u << index);
+void Cpu::service_interrupt() {
     state_.ime = false;
     state_.ei_pending = false;
     if (state_.halt_bug) {
@@ -477,11 +473,20 @@ void Cpu::service_interrupt(std::uint8_t pending) {
         --state_.pc;
         state_.halt_bug = false;
     }
-    interrupts_.acknowledge(mask);
     bus_.cpu_idle_mcycle();
     bus_.cpu_idle_mcycle();
-    push(state_.pc);
+    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(state_.pc >> 8));
+    // L'écriture du PC haut peut modifier IE. Le choix reste ensuite fixé,
+    // même si une requête change pendant l'écriture basse ou le dernier cycle.
+    const auto pending = interrupts_.pending();
+    bus_.write_mcycle(--state_.sp, static_cast<std::uint8_t>(state_.pc));
     bus_.cpu_idle_mcycle();
+    if (pending == 0) {
+        state_.pc = 0;
+        return;
+    }
+    const auto index = std::countr_zero(static_cast<unsigned>(pending));
+    interrupts_.acknowledge(static_cast<std::uint8_t>(1u << index));
     state_.pc = static_cast<std::uint16_t>(0x40 + index * 8);
 }
 

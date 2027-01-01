@@ -193,3 +193,7 @@ add_test(NAME cgb_machine_state COMMAND cgb_machine_state_test)
 add_executable(cgb_serial_test serial_test.cpp)
 target_link_libraries(cgb_serial_test PRIVATE raven_cgb)
 add_test(NAME cgb_serial COMMAND cgb_serial_test)
+
+add_executable(cgb_cpu_interrupt_test cpu_interrupt_test.cpp)
+target_link_libraries(cgb_cpu_interrupt_test PRIVATE raven_cgb)
+add_test(NAME cgb_cpu_interrupt COMMAND cgb_cpu_interrupt_test)

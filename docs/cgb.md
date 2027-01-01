@@ -1130,3 +1130,15 @@ Le nouveau test C17 est lié aux bibliothèques statiques compilées en C++26 ; 
 Preuves locales : GCC/G++ 14.2.0, C17/C++26 strict (-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, O2), archives statiques et liaison avec le runtime C++, puis ASan/UBSan (detect_leaks=0). Le test SDK final passe dans les deux configurations ; il passe également en O0 avec une pile de 1 Mio. Les 50 vérifications synthétiques de la tranche série (49 C++ et CLI Python) ont été réexécutées sur le cœur inchangé dans les deux configurations : 51 vérifications au total avec le SDK. Revue indépendante sans blocage. CMake indisponible localement, compilation et liaison directes ; CI plateforme à confirmer. Aucune ROM publique externe ni machine physique testée.
 
 Prochaine tranche : validation ROM publique compatible CGB lorsqu'accessible et correction des divergences ; préparer la compatibilité DMG sans remplacer le cœur CGB.
+
+## Arbitrage des interruptions SM83 (phase 2)
+
+La [CI du SDK 53195850507](https://github.com/GhostPunishR/RavenHybride/actions/runs/53195850507) est verte sur Linux, Windows, macOS et Android (compilation). La CI série 53194508059 avait réussi sur Linux, Windows et Android (compilation), avec macOS annulé ; la CI du SDK couvre également le port série.
+
+L'entrée IRQ conserve cinq M-cycles CPU hors blocages DMA. Après deux attentes et l'écriture de l'octet haut du PC sur la pile, le CPU échantillonne IE & IF. L'octet bas est écrit puis le dernier cycle est consommé ; le bit sélectionné est alors acquitté et le PC reçoit son vecteur. Si aucun bit n'est sélectionné, le PC reçoit zéro sans acquittement. Les nouvelles requêtes non sélectionnées sont conservées. Aucun format d'état ne change.
+
+Cette adaptation reprend l'ordre des opérations du [CPU RavenCore](https://github.com/GhostPunishR/RavenCore/blob/48cfb55eedbce6b526abcabc5c5d5d7e13e96ca2/cores/gbc/src/cpu/cpu.hpp), sous AGPL v3, sans importer son architecture ni les opérations spécifiques DMG. Le test autonome couvre les écritures de pile sur IE et IF, l'arrivée d'une IRQ timer pendant l'entrée, la réassertion du bit sélectionné, l'annulation, la redirection, les deux vitesses CGB et un programme synthétique exécuté depuis la ROM.
+
+La nouvelle régression échoue sur l'ancien moteur et passe après correction. Les 50 suites C++, le consommateur SDK C17 et le test CLI Python sont vérifiés en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0). Les 14 sorties de la sonde ROM synthétique sont identiques à celles de la tranche précédente dans les deux configurations. Le test IRQ passe aussi en O0 avec une pile de 1 Mio. Revue indépendante sans blocage. CMake indisponible localement, compilation directe ; CI de cette tranche à confirmer.
+
+Le modèle déclenche toujours l'entrée à la frontière d'instruction ; le comportement des requêtes apparaissant pendant le fetch et les courses au T-cycle reste à vérifier. Aucune ROM publique externe ni machine physique testée. Prochaine tranche : étudier le fetch IRQ et les cas atypiques STOP, puis poursuivre la validation externe dès que possible.
