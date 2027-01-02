@@ -10,10 +10,10 @@
 
 *Précision matérielle · Déterminisme · Performance · Portabilité*
 
-![C++](https://img.shields.io/badge/C%2B%2B-26-00599C?style=plastic&logo=cplusplus&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-26-F34B7D?style=plastic&logo=cplusplus&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-1.101.0-DEA584?style=plastic&logo=rust&logoColor=white)
-![CMake](https://img.shields.io/badge/CMake-4.2.3-064F8C?style=plastic&logo=cmake&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=plastic&logo=python&logoColor=white)
+![CMake](https://img.shields.io/badge/CMake-4.2.3-DA3434?style=plastic&logo=cmake&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3572A5?style=plastic&logo=python&logoColor=white)
 [![License AGPL v3](https://img.shields.io/badge/License-AGPL--3.0-663399?style=plastic&logo=gnu&logoColor=white)](LICENSE)
 
 [Vision](#pourquoi-corvuscore-) · [Architecture](#architecture) · [Documentation](#documentation) · [Roadmap](ROADMAP.md) · [Contribuer](#communauté-et-contributions)
