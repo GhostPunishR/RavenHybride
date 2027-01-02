@@ -180,6 +180,92 @@ void fetch_guards(bool doubled) {
           late.bus.peek(0xfffc) == 2, "Retour après instruction terminée");
 }
 
+void oam_stack_dispatch(bool doubled, std::uint8_t page, std::uint16_t sp, unsigned copied) {
+    Rom rom{};
+    rom[0x50] = 0x04; // INC B dans le handler timer.
+    Fixture f(rom);
+    const auto high = static_cast<std::uint16_t>(sp - 1);
+    const auto low = static_cast<std::uint16_t>(sp - 2);
+    f.bus.write_mcycle(high, 0x77);
+    f.bus.write_mcycle(low, 0x88);
+    const unsigned after = copied + 5 < 160 ? copied + 5 : 160;
+    const auto last = static_cast<std::uint16_t>(0xfe00 + after - 1);
+    f.bus.write_mcycle(last, 0xa5);
+    if (after < 160) f.bus.write_mcycle(static_cast<std::uint16_t>(last + 1), 0xa5);
+    f.prepare(0x2345, sp, 4, 4, doubled);
+    f.bus.write_mcycle(0xff46, page);
+    for (unsigned i = 0; i <= copied; ++i) f.bus.idle_mcycle();
+    check(f.bus.peek(last) == 0xa5, "Octet DMA pas encore copié avant IRQ");
+    const auto cycles = f.bus.mcycles(), dots = f.bus.dots();
+    std::optional<std::uint8_t> opcode = 0x04;
+    check(f.cpu.step(&opcode) == 5 && !opcode && f.bus.mcycles() - cycles == 5 &&
+          f.bus.dots() - dots == (doubled ? 10u : 20u), "OAM DMA ne suspend pas le dispatch IRQ");
+    check(f.cpu.state().pc == 0x50 && f.cpu.state().sp == low && !f.cpu.state().ime &&
+          f.irq.enable() == 4 && f.irq.pending() == 0, "Vecteur et acquittement IRQ pendant OAM DMA");
+    const bool wram_conflict = page == 0xc0 && sp == 0xc202;
+    check(f.bus.peek(high) == (wram_conflict && copied <= 157 ? 0x77 : 0x23) &&
+          f.bus.peek(low) == (wram_conflict && copied <= 156 ? 0x88 : 0x45),
+          "Pile IRQ selon le bus et la fin de DMA, dernier cycle inclus");
+    check(f.bus.peek(last) == 0 && (after == 160 ||
+          f.bus.peek(static_cast<std::uint16_t>(last + 1)) == 0xa5),
+          "DMA poursuit exactement cinq copies au maximum pendant IRQ");
+    // Ne pas figer la valeur électrique du fetch en conflit : seule
+    // l'impossibilité d'exécuter le handler ROM est vérifiée ici.
+    if (page == 2 && after < 160) {
+        (void)f.cpu.step(&opcode);
+        check(opcode && *opcode != 0x04 && f.cpu.state().b == 0,
+              "Fetch du handler en conflit avec le bus cartouche");
+    } else {
+        check(f.cpu.step(&opcode) == 1 && opcode == 0x04 && f.cpu.state().b == 1 &&
+              f.cpu.state().pc == 0x51, "Handler ROM accessible hors conflit");
+    }
+}
+
+void oam_timer_fetch(bool doubled, std::uint8_t page) {
+    Rom rom{};
+    rom[0x100] = 0x3c; // INC A doit être annulé, même si le bus cartouche est bloqué.
+    rom[0x50] = 0x04;
+    Fixture f(rom);
+    f.bus.write_mcycle(0xfe06, 0xa5);
+    f.bus.write_mcycle(0xfe07, 0xa5);
+    f.bus.write_mcycle(0xff46, page);
+    f.bus.idle_mcycle(); // Préparation DMA.
+    f.prepare(0x100, 0xfffe, 4, 0, doubled, 12, true);
+    f.bus.idle_mcycle(); // Première copie et débordement TIMA.
+    check(f.irq.pending() == 0 && f.bus.peek(0xff05) == 0, "IRQ absente avant fetch avec DMA");
+    const auto dots = f.bus.dots();
+    std::optional<std::uint8_t> opcode = 0x3c;
+    check(f.cpu.step(&opcode) == 6 && !opcode &&
+          f.bus.dots() - dots == (doubled ? 12u : 24u),
+          "IRQ timer annule le fetch durant DMA, sans attente supplémentaire");
+    check(f.cpu.state().pc == 0x50 && f.cpu.state().sp == 0xfffc && !f.cpu.state().ime &&
+          f.cpu.state().a == 0 && f.bus.peek(0xfffc) == 0 && f.bus.peek(0xfffd) == 1 &&
+          f.irq.pending() == 0 && f.bus.peek(0xff05) == 0x43,
+          "Adresse de retour et acquittement IRQ timer pendant DMA");
+    check(f.bus.peek(0xfe06) == 0 && f.bus.peek(0xfe07) == 0xa5,
+          "Six copies DMA pendant fetch annulé et dispatch");
+}
+
+void oam_irq_restart(bool doubled) {
+    Rom rom{};
+    rom[0x200] = 0x9a;
+    Fixture f(rom);
+    f.bus.write_mcycle(0xc004, 0x55);
+    f.bus.write_mcycle(0xc005, 0x66);
+    f.prepare(0x0246, 0xff47, 4, 4, doubled);
+    f.bus.write_mcycle(0xff46, 0xc0);
+    f.bus.idle_mcycle();
+    f.bus.idle_mcycle(); // Première copie de WRAM.
+    const auto dots = f.bus.dots();
+    // L'écriture du PC haut dans FF46 redémarre le DMA au cycle 3.
+    check(f.cpu.step() == 5 && f.bus.dots() - dots == (doubled ? 10u : 20u) &&
+          f.cpu.state().pc == 0x50 && f.cpu.state().sp == 0xff45 &&
+          f.irq.pending() == 0, "Dispatch IRQ avec pile sur FF46");
+    check(f.bus.peek(0xff46) == 2 && f.bus.peek(0xff45) == 0x46 &&
+          f.bus.peek(0xfe00) == 0x9a && f.bus.peek(0xfe04) == 0x55 &&
+          f.bus.peek(0xfe05) == 0, "Dernière copie WRAM puis première copie ROM pendant IRQ");
+}
+
 void programmed_cancellation() {
     Rom rom{};
     constexpr std::array<std::uint8_t, 11> program{
@@ -208,5 +294,12 @@ int main() {
         late_requests(doubled);
         fetch_races(doubled);
         fetch_guards(doubled);
+        oam_irq_restart(doubled);
+        for (const std::uint8_t page : {std::uint8_t{2}, std::uint8_t{0x80}, std::uint8_t{0xc0}}) {
+            for (const std::uint16_t sp : {std::uint16_t{0xc202}, std::uint16_t{0xfffe}})
+                for (const unsigned copied : {1u, 156u, 157u, 158u})
+                    oam_stack_dispatch(doubled, page, sp, copied);
+            oam_timer_fetch(doubled, page);
+        }
     }
 }
