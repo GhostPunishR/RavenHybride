@@ -706,8 +706,45 @@ void stop_atypical(bool doubled, bool held, bool pending, bool armed) {
           "STOP reprise à la bonne adresse");
 }
 
+void speed_switch_pending(bool doubled) {
+    constexpr std::array<std::uint8_t, 7> program{0x31, 0xfe, 0xff, 0x10, 0x04, 0xfb, 0x00};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    check(cpu.step() == 3, "Préparation pile KEY1/IRQ");
+    bus.write_mcycle(0xff4d, 1);
+    std::array<std::uint8_t, Bus::clock_snapshot_size> clock{};
+    check(bus.export_clock_state(clock), "Export horloges KEY1/IRQ");
+    clock[19] = doubled ? 3 : 2;
+    clock[21] = 0x20; clock[22] = 1; // DIV=$0120, entrée timer bit 5 haute.
+    clock[23] = 0x20; clock[25] = 6;
+    check(bus.import_clock_state(clock), "Préparation DIV/TIMA KEY1/IRQ");
+    irq.set_enable(1);
+    irq.request(1);
+    const auto dots = bus.dots();
+    std::optional<std::uint8_t> opcode;
+    check(cpu.step(&opcode) == 1 && opcode == 0x10 &&
+          bus.dots() - dots == (doubled ? 2u : 4u), "Fetch STOP à vitesse initiale");
+    check(cpu.state().pc == 0x104 && !cpu.state().stopped && !cpu.state().halted &&
+          !cpu.state().ime && !bus.speed_switching() && bus.double_speed() != doubled,
+          "STOP d'un octet, transition sans pause avec IME désactivé");
+    check(bus.peek(0xff4d) == (doubled ? 0x7e : 0xfe) &&
+          bus.peek(0xff04) == 0 && bus.peek(0xff05) == 0x21 && irq.flags() == 0xe1,
+          "KEY1 désarmé, DIV reset avec front TIMA, IF conservé");
+    const auto after = bus.dots();
+    check(cpu.step(&opcode) == 1 && opcode == 0x04 && cpu.state().b == 1 &&
+          cpu.state().pc == 0x105 && bus.dots() - after == (doubled ? 4u : 2u),
+          "Octet suivant exécuté à nouvelle vitesse");
+    check(cpu.step() == 1 && !cpu.state().ime && cpu.step() == 1 && cpu.state().ime,
+          "EI différé après transition");
+    check(cpu.step(&opcode) == 5 && !opcode && cpu.state().pc == 0x40 &&
+          bus.peek(0xfffc) == 7 && bus.peek(0xfffd) == 1 && irq.flags() == 0xe0,
+          "IRQ conservée puis servie à nouvelle vitesse");
+}
+
 void stop_unsupported() {
-    constexpr std::array<std::uint8_t, 2> program{0x10, 0x00};
+    constexpr std::array<std::uint8_t, 3> program{0xfb, 0x10, 0x00};
     const auto rom = rom_with(program);
     InterruptController irq;
     Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
@@ -715,6 +752,7 @@ void stop_unsupported() {
     bus.write_mcycle(0xff4d, 1);
     irq.set_enable(1);
     irq.request(1);
+    check(cpu.step() == 1 && cpu.state().ei_pending, "EI avant STOP atypique");
     bool refused = false;
     try {
         static_cast<void>(cpu.step());
@@ -722,7 +760,7 @@ void stop_unsupported() {
         refused = true;
     }
     check(refused && !cpu.state().stopped && !bus.speed_switching() &&
-          (bus.peek(0xff4d) & 1) != 0, "STOP KEY1 avec IRQ non modélisé explicitement refusé");
+          (bus.peek(0xff4d) & 1) != 0, "STOP KEY1 avec EI/IRQ non modélisé explicitement refusé");
 }
 
 void speed_switch() {
@@ -812,6 +850,8 @@ int main() {
             stop_atypical(doubled, true, pending, true);
         }
     }
+    speed_switch_pending(false);
+    speed_switch_pending(true);
     stop_unsupported();
     speed_switch();
     unsupported_access();

@@ -43,7 +43,7 @@ public:
     [[nodiscard]] std::uint64_t dots() const noexcept { return dots_; }
     [[nodiscard]] bool double_speed() const noexcept { return double_speed_; }
     [[nodiscard]] bool speed_switching() const noexcept { return switch_remaining_ != 0; }
-    [[nodiscard]] bool begin_stop() noexcept;
+    [[nodiscard]] bool begin_stop(bool interrupt_pending = false) noexcept;
     void advance_speed_switch();
 
     void set_buttons(std::uint8_t pressed) noexcept { joypad_.set_buttons(pressed); }

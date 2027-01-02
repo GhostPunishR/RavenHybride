@@ -440,13 +440,15 @@ void Bus::reset_divider() noexcept {
     if (divider_high) apu_.clock_divider_falling_edge();
 }
 
-bool Bus::begin_stop() noexcept {
+bool Bus::begin_stop(bool interrupt_pending) noexcept {
     joypad_.clear_wake();
     reset_divider();
     if (!speed_armed_) return false;
     speed_armed_ = false;
-    // 2050 périodes de M-cycle à la vitesse de départ, sans horloge CPU.
-    switch_remaining_ = speed_switch_periods;
+    // IRQ en attente avec IME désactivé : pas de pause HALT.
+    if (interrupt_pending) double_speed_ = !double_speed_;
+    // Sinon, 2050 périodes de M-cycle à la vitesse de départ.
+    else switch_remaining_ = speed_switch_periods;
     return true;
 }
 

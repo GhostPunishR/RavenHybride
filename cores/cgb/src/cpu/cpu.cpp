@@ -191,6 +191,10 @@ std::uint64_t Cpu::step(std::optional<std::uint8_t>* executed_opcode) {
             service_interrupt();
             return bus_.mcycles() - before;
         }
+        // La course EI/STOP/KEY1 peut provoquer un glitch matériel.
+        if (enable_after && opcode == 0x10 && interrupts_.pending() != 0 &&
+            !bus_.joypad_active() && (bus_.peek(0xff4d) & 1) != 0)
+            throw std::runtime_error("STOP SM83 KEY1 avec EI différé et IRQ non implémenté");
         execute(opcode);
         // EI ne prend effet qu'après l'instruction suivante, sauf DI.
         if (enable_after && opcode != 0xf3) state_.ime = true;
@@ -329,12 +333,9 @@ void Cpu::stop() {
         }
         return;
     }
-    // La course KEY1/IRQ nécessite un modèle de transition distinct.
-    if (pending && (bus_.peek(0xff4d) & 1) != 0)
-        throw std::runtime_error("STOP SM83 KEY1 avec IRQ en attente non implémenté");
-    // Avec IRQ en attente, STOP réel devient un opcode d'un octet.
+    // Avec IRQ en attente, STOP devient un opcode d'un octet.
     if (!pending) ++state_.pc;
-    state_.stopped = !bus_.begin_stop();
+    state_.stopped = !bus_.begin_stop(pending);
 }
 
 void Cpu::execute_low(std::uint8_t opcode) {
