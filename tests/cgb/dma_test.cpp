@@ -23,8 +23,9 @@ void tick(Bus& bus, unsigned count) {
 }
 
 void next_hblank(Bus& bus) {
-    for (unsigned i = 0; i < 114 && (bus.peek(0xff41) & 3) == 0; ++i) bus.idle_mcycle();
-    for (unsigned i = 0; i < 114 && (bus.peek(0xff41) & 3) != 0; ++i) bus.idle_mcycle();
+    const unsigned line_cycles = bus.double_speed() ? 228u : 114u;
+    for (unsigned i = 0; i < line_cycles && (bus.peek(0xff41) & 3) == 0; ++i) bus.idle_mcycle();
+    for (unsigned i = 0; i < line_cycles && (bus.peek(0xff41) & 3) != 0; ++i) bus.idle_mcycle();
     check((bus.peek(0xff41) & 3) == 0, "HBlank réel attendu");
 }
 
@@ -196,6 +197,57 @@ void oam_restart_and_sources() {
     bus.write_mcycle(0xff46, 0x80);
     tick(bus, 161);
     check(bus.peek(0xfe00) == 0xac, "OAM DMA source VRAM banque active");
+}
+
+void independent_dma_buses(bool doubled, bool hblank, bool cart_oam, unsigned copied) {
+    Rom rom{};
+    rom[0x100] = 0x7a;
+    for (unsigned i = 0; i < 160; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(0x20 + i);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) enter_double_speed(bus);
+    fill_wram(bus, 0xc000, 160, 0x40);
+    bus.write_mcycle(0xff4f, 1);
+    set_vdma(bus, cart_oam ? 0xc000 : 0x200, 0x8000);
+    if (hblank) {
+        bus.write_mcycle(0xff40, 0x80);
+        bus.write_mcycle(0xff55, 0x80);
+        tick(bus, copied);
+        bus.write_mcycle(0xff46, cart_oam ? 2 : 0xc0);
+        const auto start = bus.mcycles();
+        next_hblank(bus);
+        // Le premier M-cycle après FF46 prépare le transfert.
+        copied = static_cast<unsigned>(bus.mcycles() - start - 1);
+    } else {
+        bus.write_mcycle(0xff46, cart_oam ? 2 : 0xc0);
+        tick(bus, copied);
+        bus.write_mcycle(0xff55, 0);
+    }
+    check(bus.dma_blocked() && bus.general_dma_blocked() == !hblank &&
+          bus.peek(0x8000) == 0, "VDMA armé sans copie anticipée");
+    const auto dots = bus.dots();
+    const auto cycles = bus.mcycles();
+    const unsigned step = doubled ? 2u : 4u;
+    const unsigned stalls = 32 / step;
+    const unsigned total = copied + stalls + 1;
+    const auto expected = cart_oam && copied + stalls < 160
+        ? static_cast<std::uint8_t>(0x20 + total - 1) : std::uint8_t{0x7a};
+    check(bus.read_mcycle(0x100) == expected, "Lecture CPU après attente VDMA et éventuel conflit OAM");
+    check(bus.dots() - dots == 32 + step && bus.mcycles() - cycles == stalls + 1 &&
+          !bus.dma_blocked() && bus.peek(0xff55) == 0xff, "Un bloc VDMA avant lecture CPU");
+    const unsigned completed = total < 160 ? total : 160;
+    const unsigned oam_base = cart_oam ? 0x20 : 0x40;
+    for (unsigned i = 0; i < 160; ++i)
+        check(bus.peek(static_cast<std::uint16_t>(0xfe00 + i)) ==
+              (i < completed ? oam_base + i : 0), "OAM avance pendant attente VDMA");
+    for (unsigned i = 0; i < 16; ++i)
+        check(bus.peek(static_cast<std::uint16_t>(0x8000 + i)) ==
+              (cart_oam ? 0x40u : 0x20u) + i, "VDMA depuis le bus distinct");
+    tick(bus, 160 - completed);
+    check(bus.read_mcycle(0x100) == 0x7a && bus.peek(0xfe9f) == oam_base + 159,
+          "OAM complet et bus CPU libéré");
+    bus.write_mcycle(0xff4f, 0);
+    check(bus.peek(0x8000) == 0, "Banque VRAM non sélectionnée intacte");
 }
 
 void gdma_cpu_stall() {
@@ -459,6 +511,15 @@ int main() {
         oam_cartridge_vram_modes(doubled);
     }
     oam_restart_and_sources();
+    for (const bool doubled : {false, true}) {
+        const unsigned stalls = doubled ? 16u : 8u;
+        for (const bool cart_oam : {false, true}) {
+            for (const unsigned copied : {0u, 4u, 159u - stalls, 160u - stalls})
+                independent_dma_buses(doubled, false, cart_oam, copied);
+            independent_dma_buses(doubled, true, cart_oam, 0);
+            independent_dma_buses(doubled, true, cart_oam, 4);
+        }
+    }
     gdma_cpu_stall();
     for (bool doubled : {false, true}) {
         for (const unsigned start_dot : {8u, 72u, 96u, 240u})
