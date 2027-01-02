@@ -7,6 +7,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -15,6 +16,7 @@ using namespace corvuscore::cgb;
 
 namespace {
 using Rom = std::vector<std::uint8_t>;
+enum class Protocol { plain, mooneye, blargg };
 
 bool read_rom(const char* path, Rom& rom) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
@@ -59,15 +61,29 @@ std::string_view mooneye_result(const CpuState& s) {
     return {};
 }
 
-int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile, bool mooneye) {
+// Protocole mémoire Blargg : attendre une signature et un état en cours valides.
+std::optional<std::uint8_t> blargg_result(const Bus& bus, bool& running_seen) {
+    if (bus.peek(0xa001) != 0xde || bus.peek(0xa002) != 0xb0 || bus.peek(0xa003) != 0x61)
+        return std::nullopt;
+    const auto code = bus.peek(0xa000);
+    if (code == 0x80) {
+        running_seen = true;
+        return std::nullopt;
+    }
+    if (!running_seen) return std::nullopt;
+    return code;
+}
+
+int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile, Protocol protocol) {
     Machine machine(rom, Cartridge::ImageKind::validated, profile);
     const auto& bus = machine.bus();
     std::uint64_t steps{};
+    bool running_seen = false;
     try {
         while (steps < budget) {
             const auto before = bus.dots();
             std::optional<std::uint8_t> opcode;
-            static_cast<void>(machine.step(mooneye ? &opcode : nullptr));
+            static_cast<void>(machine.step(protocol == Protocol::mooneye ? &opcode : nullptr));
             ++steps;
             if (opcode == 0x40) {
                 const auto result = mooneye_result(machine.cpu_state());
@@ -76,9 +92,16 @@ int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile, bo
                     return result == "test_pass" ? EXIT_SUCCESS : EXIT_FAILURE;
                 }
             }
+            if (protocol == Protocol::blargg) {
+                if (const auto code = blargg_result(bus, running_seen)) {
+                    report(machine, steps, *code == 0 ? "test_pass" : "test_fail");
+                    std::cout << "blargg_code=" << std::dec << unsigned(*code) << '\n';
+                    return *code == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+                }
+            }
             if (machine.cpu_state().stopped && bus.dots() == before) {
                 report(machine, steps, "stopped");
-                return mooneye ? EXIT_FAILURE : EXIT_SUCCESS;
+                return protocol == Protocol::plain ? EXIT_SUCCESS : EXIT_FAILURE;
             }
         }
     } catch (const std::exception& e) {
@@ -87,23 +110,25 @@ int run_probe(const Rom& rom, std::uint64_t budget, Bus::BootProfile profile, bo
         return EXIT_FAILURE;
     }
     report(machine, steps, "budget_reached");
-    return mooneye ? EXIT_FAILURE : EXIT_SUCCESS;
+    return protocol == Protocol::plain ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3 || argc > 5) {
-        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps> [--test-entry] [--mooneye]\n";
+        std::cerr << "Usage: cgb_rom_probe <ROM CGB ROM-only, MBC1, MBC2, MBC3 avec ou sans RTC, ou MBC5 avec ou sans vibration> <1..100000000 steps> [--test-entry] [--mooneye|--blargg]\n";
         return EXIT_FAILURE;
     }
     auto profile = Bus::BootProfile::cgb_post_boot;
-    bool mooneye = false;
+    auto protocol = Protocol::plain;
     for (int i = 3; i < argc; ++i) {
         const std::string_view option(argv[i]);
         if (option == "--test-entry" && profile == Bus::BootProfile::cgb_post_boot)
             profile = Bus::BootProfile::test_entry;
-        else if (option == "--mooneye" && !mooneye)
-            mooneye = true;
+        else if (option == "--mooneye" && protocol == Protocol::plain)
+            protocol = Protocol::mooneye;
+        else if (option == "--blargg" && protocol == Protocol::plain)
+            protocol = Protocol::blargg;
         else {
             std::cerr << "Option inconnue ou dupliquée\n";
             return EXIT_FAILURE;
@@ -122,7 +147,7 @@ int main(int argc, char** argv) {
             std::cerr << "ROM illisible ou taille hors limites (32 Kio à 8 Mio)\n";
             return EXIT_FAILURE;
         }
-        return run_probe(rom, budget, profile, mooneye);
+        return run_probe(rom, budget, profile, protocol);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return EXIT_FAILURE;
