@@ -119,3 +119,10 @@ Décision : [RavenCore 473eeb0](https://github.com/GhostPunishR/RavenCore/blob/4
 Preuves : cgb_sampler vérifie la première frontière fractionnaire et le reste du dot, les 48000 échantillons en une seconde complète, les amplitudes maximales signées, les lectures partielles, la saturation et l'ordre de la FIFO, l'intégration du signal filtré comparée à une moyenne pondérée des observations par dot, les transitions NR52, le silence et KEY1, ainsi que l'égalité du flux stéréo non nul aux deux vitesses CPU à temps égal. Les 18 suites passent avec GCC 14.2.0 C++26 et avertissements stricts, en O2 et avec ASan/UBSan (detect_leaks=0) ; la sonde ROM conserve sa sortie synthétique. Revue indépendante sans défaut bloquant. CMake indisponible localement, compilation directe avec g++ ; CI à confirmer. Aucune ROM publique externe ni machine physique testée : validation matérielle partielle.
 
 Prochaine tranche : socle cartouche ROM-only et validation de l'en-tête, avant les contrôleurs MBC. Le modèle audio de référence pourra ensuite être confronté à des tests matériels ciblés.
+
+
+## Plage audio inutilisée FF27-FF2F
+
+La [Game Boy: Complete Technical Reference, annexe B, table B.2](https://gekkio.fi/files/gb-docs/gbctr.pdf) classe FF27-FF2F comme inutilisés. Le bus confie désormais ces adresses à l'APU : lecture FF, écriture ignorée, quel que soit NR52. La correction réutilise le comportement par défaut existant, sans ajouter de registre, d'état ou de règle d'horloge.
+
+La régression synthétique couvre les neuf adresses, APU éteinte et allumée, en vitesse normale et double. Les 18 M-cycles de lecture/écriture sont comparés à des cycles internes équivalents, avec comparaison de l'état complet. La baseline échoue par écriture non implémentée. Voir [validation externe](validation.md#validation-externe-blargg-cgb-sound) pour les résultats des ROM.

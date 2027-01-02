@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
+#include <vector>
 
 using namespace corvuscore::cgb;
 
@@ -282,6 +283,39 @@ void bus_pcm_speed(bool second) {
     check(high == 6, "Le bus avance réellement les huit pas du canal");
 }
 
+void unused_audio_registers(bool doubled) {
+    const std::array<std::uint8_t, Bus::rom_size> rom{};
+    InterruptController irq_a, irq_b;
+    Bus a(rom, irq_a, Cartridge::ImageKind::synthetic);
+    Bus b(rom, irq_b, Cartridge::ImageKind::synthetic);
+    for (auto* bus : {&a, &b}) {
+        if (doubled) {
+            bus->write_mcycle(0xff4d, 1);
+            check(bus->begin_stop(), "Préparation double vitesse");
+            while (bus->speed_switching()) bus->advance_speed_switch();
+        }
+    }
+    for (const bool powered : {false, true}) {
+        for (auto* bus : {&a, &b}) {
+            bus->write_mcycle(0xff26, powered ? 0x80 : 0);
+            bus->write_mcycle(0xff11, 0xc0);
+            bus->write_mcycle(0xff12, 0xa0);
+            bus->write_mcycle(0xff14, 0x87);
+        }
+        const auto start = a.dots();
+        for (std::uint16_t reg = 0xff27; reg <= 0xff2f; ++reg) {
+            a.write_mcycle(reg, 0x55);
+            check(a.read_mcycle(reg) == 0xff, "Registre audio inutilisé à 0xff");
+            b.idle_mcycle();
+            b.idle_mcycle();
+        }
+        check(a.dots() - start == (doubled ? 36u : 72u), "Cadence des accès inutilisés");
+        std::vector<std::uint8_t> sa(a.snapshot_size()), sb(b.snapshot_size());
+        check(a.export_state(sa) && b.export_state(sb) && sa == sb,
+              "Accès audio inutilisés sans effet sur la machine");
+    }
+}
+
 void power_on_high_divider() {
     const std::array<std::uint8_t, Bus::rom_size> rom{};
     InterruptController irq;
@@ -307,6 +341,8 @@ int main() {
         bus_clock(true, second);
         bus_pcm_speed(second);
     }
+    unused_audio_registers(false);
+    unused_audio_registers(true);
     power_on_high_divider();
     std::cout << "CGB: NR52, Pulse 1/2, PCM12, longueur, enveloppe, sweep et DIV-APU OK\n";
 }

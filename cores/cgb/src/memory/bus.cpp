@@ -402,6 +402,9 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
         lcd_.write_compare(value);
     } else if (address == 0xff46) {
         oam_dma_.start(value);
+    } else if (address >= 0xff47 && address <= 0xff49) {
+        // Les palettes monochromes ne pilotent pas le rendu CGB natif.
+        // Leur lecture et leur état DMG restent à implémenter.
     } else if (address >= 0xff51 && address <= 0xff54) {
         vram_dma_.write_address(address, value);
     } else if (address == 0xff55) {
