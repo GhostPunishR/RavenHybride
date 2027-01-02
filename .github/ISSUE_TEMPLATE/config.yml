@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation et feuille de route
+    url: https://github.com/CorvusSoftware/CorvusCore/blob/main/ROADMAP.md
+    about: Consulter les fonctionnalités et limites réellement validées.
+  - name: Signalement de sécurité
+    url: https://github.com/CorvusSoftware/CorvusCore/blob/main/SECURITY.md
+    about: Suivre la procédure confidentielle pour toute vulnérabilité.
