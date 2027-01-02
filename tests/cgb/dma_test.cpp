@@ -103,6 +103,57 @@ void oam_cartridge_reads(bool doubled) {
     check(bus.read_mcycle(0x100) == 0x7a, "ROM libre après DMA");
 }
 
+void oam_vram_bus(bool doubled, std::uint8_t page) {
+    Rom rom{};
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0xff4f, 1);
+    bus.write_mcycle(0x8100, 0x37);
+    bus.write_mcycle(0xff46, page);
+    const auto start = bus.dots();
+    bus.idle_mcycle();
+    const bool vram_source = page == 0x80;
+    check(bus.read_mcycle(0x8100) == (vram_source ? 0xff : 0x37),
+          "Séparation VRAM et bus source OAM DMA");
+    bus.write_mcycle(0x8100, 0x68);
+    check(bus.peek(0x8100) == (vram_source ? 0x37 : 0x68),
+          "Écriture VRAM selon le bus source");
+    check(bus.read_mcycle(0xfe00) == 0xff, "OAM reste inaccessible");
+    tick(bus, 156);
+    check(bus.read_mcycle(0x8100) == (vram_source ? 0xff : 0x68),
+          "Dernier cycle du transfert");
+    check(bus.dots() - start == (doubled ? 322u : 644u), "Durée OAM DMA inchangée");
+    check(bus.read_mcycle(0x8100) == (vram_source ? 0x37 : 0x68),
+          "VRAM disponible après DMA");
+    bus.write_mcycle(0xff4f, 0);
+    check(bus.peek(0x8100) == 0, "Autre banque VRAM intacte");
+}
+
+void oam_cartridge_vram_modes(bool doubled) {
+    Rom rom{};
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0x8100, 0x37);
+    bus.write_mcycle(0xff40, 0x80);
+    bus.write_mcycle(0xff46, 2);
+    bus.idle_mcycle();
+    check((bus.peek(0xff41) & 3) == 2 && bus.read_mcycle(0x8100) == 0x37,
+          "VRAM disponible en mode 2 pendant DMA cartouche");
+    bus.write_mcycle(0x8100, 0x68);
+    for (unsigned i = 0; i < 40 && (bus.peek(0xff41) & 3) == 2; ++i) bus.idle_mcycle();
+    check((bus.peek(0xff41) & 3) == 3 && bus.read_mcycle(0x8100) == 0xff,
+          "Mode 3 bloque toujours la lecture VRAM");
+    bus.write_mcycle(0x8100, 0x99);
+    check(bus.peek(0x8100) == 0x68, "Mode 3 bloque toujours l'écriture VRAM");
+    next_hblank(bus);
+    check(bus.read_mcycle(0x8100) == 0x68 && bus.read_mcycle(0xfe00) == 0xff,
+          "VRAM disponible en HBlank alors que OAM reste bloquée");
+    bus.write_mcycle(0x8100, 0x42);
+    check(bus.peek(0x8100) == 0x42, "Écriture VRAM en HBlank");
+}
+
 void oam_cartridge_fetch(bool doubled) {
     Rom rom{};
     rom[0x100] = 0x04; // INC B : instruction remplacée par le bus DMA.
@@ -403,6 +454,9 @@ int main() {
     for (const bool doubled : {false, true}) {
         oam_cartridge_reads(doubled);
         oam_cartridge_fetch(doubled);
+        for (const auto page : std::array<std::uint8_t, 4>{2, 0xa0, 0xc0, 0x80})
+            oam_vram_bus(doubled, page);
+        oam_cartridge_vram_modes(doubled);
     }
     oam_restart_and_sources();
     gdma_cpu_stall();

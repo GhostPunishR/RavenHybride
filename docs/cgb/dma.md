@@ -73,3 +73,13 @@ La régression synthétique reproduit l'ancien retour FF sur le premier octet. L
 Le choix de l'octet au M-cycle est une approximation documentée, pas une mesure au T-cycle. Les conflits WRAM, VRAM, les transitions de bus complexes au redémarrage et l'arbitrage simultané VDMA/OAM DMA restent à caractériser. Aucune ROM externe ni machine physique utilisée.
 
 Validation locale : 50 suites C++ synthétiques, consommateur SDK C17 et test CLI Python réussis avec GCC C++26 strict puis ASan/UBSan (détection de fuites désactivée). Les 14 sorties de la sonde ROM synthétique sont identiques à la baseline dans les deux configurations. Le test DMA passe également avec une pile de 1 Mio. Revue indépendante sans blocage et contrôle typographique réussi. CMake et validation matérielle non exécutés ; CI multiplateforme à confirmer.
+
+## Séparation des bus cartouche et VRAM pendant OAM DMA
+
+Le [Game Boy Complete Technical Reference, chapitre 8.1](https://gekkio.fi/files/gb-docs/gbctr.pdf#page=137) distingue le bus source externe du bus vidéo utilisé pour OAM DMA. [Pan Docs](https://gbdev.io/pandocs/Accessing_VRAM_and_OAM.html) précise les restrictions vidéo liées aux modes LCD. Le modèle CGB bloquait auparavant toute adresse inférieure à C000 pour une source cartouche, y compris 8000-9FFF. La classification commune de la source effective et de l'adresse CPU réserve ce blocage aux adresses ROM et RAM externe. Le bus VRAM conserve ses restrictions LCD indépendantes.
+
+Les régressions synthétiques aux deux vitesses couvrent les quatre plages sources ROM, RAM externe, WRAM et VRAM, les lectures et écritures VRAM, la dernière copie, l'autre banque et OAM inaccessible. Avec LCD actif, les accès VRAM sont possibles en mode 2 et HBlank pour un DMA de source ROM, mais restent bloqués en mode 3. La baseline échoue sur la première lecture VRAM lors du DMA cartouche.
+
+Cette séparation découle de la topologie des bus documentée ; elle n'est pas une mesure électrique sur toutes les révisions CGB. La restitution des données en conflit WRAM/VRAM, les courses sous-cycle et la concurrence VDMA restent ouvertes. Aucun changement de durée, du codec d'état ou de l'ABI.
+
+Validation locale : 50 suites C++, SDK C17 et CLI Python réussis en GCC C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du bus. Le test DMA final passe aussi en O0 avec pile de 1 Mio ; les 14 sondes ROM synthétiques sont identiques à la baseline dans les deux configurations. Revue indépendante sans défaut bloquant ; attente mode 2 bornée dans le test. Contrôle typographique réussi. CMake indisponible localement, CI de cette tranche et matériel réel à confirmer.
