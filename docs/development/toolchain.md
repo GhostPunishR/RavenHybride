@@ -1,4 +1,4 @@
-# Phase 0 - Preuve de toolchain
+# Toolchain et preuves de compilation
 
 La preuve réside dans tests/toolchain/ et n'est pas le runtime de CorvusCore. Sa configuration CMake et ses sorties de compilation sont locales à ce module. Le CMake racine ne fait que sélectionner le module via CORVUSCORE_BUILD_TOOLCHAIN_PROBE (activé par défaut avec BUILD_TESTING). Elle compile une petite bibliothèque C++26, puis un exécutable Rust qui l'appelle via ABI C. Les cinq valeurs de test vérifient le passage d'un entier de 32 bits et le résultat de rotation. Aucune ROM, dépendance Rust externe ni émulation n'est nécessaire.
 

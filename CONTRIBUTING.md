@@ -11,7 +11,7 @@ Merci de contribuer à CorvusCore. Les corrections matérielles, tests reproduct
 ## Environnement et workflow
 
 1. Créer un fork et le cloner ; partir de main à jour puis créer une branche dédiée, par exemple `fix/cgb-timer`, `test/cgb-dma` ou `docs/sdk-integration`.
-2. Consulter le [guide de toolchain](docs/phase0.md) et utiliser les versions indiquées dans les manifests et les workflows.
+2. Consulter le [guide de toolchain](docs/development/toolchain.md) et utiliser les versions indiquées dans les manifests et les workflows.
 3. Limiter le changement à un objectif vérifiable. Respecter les responsabilités des dossiers et les frontières C++26, Rust, ABI C et Python.
 4. Ajouter les tests adaptés, documenter les preuves et les limites, puis ouvrir une pull request vers main avec le modèle proposé.
 
@@ -24,7 +24,7 @@ ctest --test-dir build --output-on-failure --verbose --no-tests=error
 python tools/check_text.py
 ```
 
-Sous Windows, partir d'un environnement développeur MSVC compatible. Pour Android ARM64, suivre la matrice et les instructions de compilation du [guide](docs/phase0.md) : compiler et lier ne démontre pas une exécution réelle sur appareil.
+Sous Windows, partir d'un environnement développeur MSVC compatible. Pour Android ARM64, suivre la matrice et les instructions de compilation du [guide](docs/development/toolchain.md) : compiler et lier ne démontre pas une exécution réelle sur appareil.
 
 ## Précision, provenance et tests
 

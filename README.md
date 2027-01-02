@@ -16,7 +16,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=plastic&logo=python&logoColor=white)
 [![License AGPL v3](https://img.shields.io/badge/License-AGPL--3.0-663399?style=plastic&logo=gnu&logoColor=white)](LICENSE)
 
-[Vision](#pourquoi-corvuscore) · [Architecture](#architecture) · [Documentation](#documentation) · [Roadmap](ROADMAP.md) · [Contribuer](#communauté-et-contributions)
+[Vision](#pourquoi-corvuscore-) · [Architecture](#architecture) · [Documentation](#documentation) · [Roadmap](ROADMAP.md) · [Contribuer](#communauté-et-contributions)
 
 </div>
 
@@ -64,7 +64,7 @@ L'interpréteur et le rendu logiciel restent les références. Les modes optimis
 
 ## Démarrage
 
-Consulter le [guide de toolchain](docs/phase0.md) pour les prérequis, les commandes de compilation, les tests et la matrice des plateformes vérifiées.
+Consulter le [guide de toolchain](docs/development/toolchain.md) pour les prérequis, les commandes de compilation, les tests et la matrice des plateformes vérifiées.
 
 > [!IMPORTANT]
 > CorvusCore est en développement. La compatibilité avec les jeux commerciaux, la précision matérielle complète et l'exécution sur chaque plateforme ne sont pas garanties. Aucun jeu, BIOS ni firmware propriétaire n'est distribué avec le projet.
@@ -74,8 +74,8 @@ Consulter le [guide de toolchain](docs/phase0.md) pour les prérequis, les comma
 | Sujet | Ressource |
 | --- | --- |
 | Architecture et conventions | [Règles d'ingénierie](AGENTS.md) |
-| Développement et tests | [Toolchain et preuves](docs/phase0.md) |
-| Cœur Game Boy Color | [Documentation CGB](docs/cgb.md) |
+| Développement et tests | [Toolchain et preuves](docs/development/toolchain.md) |
+| Cœur Game Boy Color | [Documentation CGB](docs/cgb/README.md) |
 | Intégration native | [SDK](sdk/) |
 | Évolution du projet | [Roadmap](ROADMAP.md) |
 

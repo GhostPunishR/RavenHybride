@@ -1,5 +1,9 @@
 # SDK C CGB (ABI v1)
 
+Ces notes conservent les preuves et limites relevées au moment des différentes tranches. Pour l'état actuel de la validation, consulter la [roadmap](../../ROADMAP.md).
+
+[Sommaire CGB](README.md)
+
 Le SDK minimal dans `sdk/` adapte la machine CGB existante sans dupliquer sa logique matérielle. La cible CMake `corvus_cgb_sdk` est une bibliothèque statique. Le seul en-tête public est `corvuscore/cgb.h` ; il ne dépend d'aucun type C++ interne. L'ABI C emploie des types de largeur explicite, un handle opaque, des constantes numériques et des opérations groupées. L'intégrateur hors CMake doit lier le SDK, le cœur `corvus_cgb` et le runtime C++. Aucune bibliothèque partagée, liaison Rust de production ou distribution n'est ajoutée à cette étape.
 
 ## Renommage du projet
@@ -43,3 +47,13 @@ Les appels se font séquentiellement, avec des handles vivants et des tampons va
 Une exception pendant step peut avoir avancé une partie de l'instruction. Le handle est alors marqué en défaut, les opérations ordinaires sont refusées et aucune sauvegarde potentiellement incohérente n'est exportée. La taille du bloc d'état reste interrogeable pour permettre la restauration atomique d'un état complet valide, qui réactive le handle ; sinon il doit être détruit. Aucun C++ throw ne franchit l'ABI.
 
 Ce SDK ne constitue pas un frontend Libretro, un moteur JIT ou un nouveau runtime. Il ne valide pas à lui seul la compatibilité matérielle du CGB ni le mode DMG.
+
+## Premier SDK C minimal
+
+Le [SDK C CGB](#contrats) expose une ABI C version 1 depuis `sdk/`, avec la cible statique `corvus_cgb_sdk`. Il possède un handle opaque sur Machine, charge la ROM validée, avance jusqu'à VBlank avec budget borné, copie le framebuffer RGB555, adapte les échantillons stéréo à PCM16, transmet JOYP et réutilise les codecs d'état et de batterie. Les exceptions sont confinées à la frontière ; un step en défaut impose une restauration complète valide ou la destruction. La machine et les formats d'état matériels restent inchangés.
+
+Le nouveau test C17 est lié aux bibliothèques statiques compilées en C++26 ; il couvre le chargement, la propriété de la ROM, les handles indépendants, les trames, RGB555, PCM16 groupé, les entrées, les tailles, les budgets, STOP, LCD éteint, les erreurs, les blocs RAM/RTC et le rejeu de l'état. Les dix symboles C publics sont non manglés. Le SDK ne crée aucun runtime, aucun thread hôte, aucun code Libretro ni dépendance externe.
+
+Preuves locales : GCC/G++ 14.2.0, C17/C++26 strict (-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror, O2), archives statiques et liaison avec le runtime C++, puis ASan/UBSan (detect_leaks=0). Le test SDK final passe dans les deux configurations ; il passe également en O0 avec une pile de 1 Mio. Les 50 vérifications synthétiques de la tranche série (49 C++ et CLI Python) ont été réexécutées sur le cœur inchangé dans les deux configurations : 51 vérifications au total avec le SDK. Revue indépendante sans blocage. CMake indisponible localement, compilation et liaison directes ; CI plateforme à confirmer. Aucune ROM publique externe ni machine physique testée.
+
+Prochaine tranche : validation ROM publique compatible CGB lorsqu'accessible et correction des divergences ; préparer la compatibilité DMG sans remplacer le cœur CGB.
