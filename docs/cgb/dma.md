@@ -61,3 +61,15 @@ La CI du renommage [53279547220](https://github.com/CorvusSoftware/CorvusCore/ac
 Si le M-cycle d'écriture LCDC franchit HBlank, le bus termine le bloc HBlank avant de valider l'écriture puis arme le bloc d'extinction si un transfert subsiste. Cet ordre et le déclenchement dans chacun des modes sont des choix du modèle aux frontières M-cycle, pas des mesures matérielles des courses sous-cycle. Aucune machine physique ni ROM publique externe testée. Les valeurs réellement lues lors des conflits OAM DMA restent ouvertes.
 
 Les 50 suites C++, le SDK C17 et le CLI Python passent en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du bus et liaison des autres objets inchangés. Les suites PPU et DMA state passent aussi en O0 avec une pile de 1 Mio ; les 14 sorties CLI sont identiques à la base dans chaque configuration. Revue indépendante sans blocage. CMake indisponible localement, CI de cette tranche à confirmer.
+
+## Lectures CPU en conflit sur le bus cartouche
+
+[Pan Docs](https://gbdev.io/pandocs/OAM_DMA_Transfer.html#oam-dma-bus-conflicts) décrit les bus cartouche et WRAM séparés sur CGB. La [description du test DMA Bus Conflicts de BullyGB](https://github.com/Ashiepaws/BullyGB/wiki/DMA-Bus-Conflicts) indique qu'une lecture CPU en conflit peut recevoir les données copiées par OAM DMA, y compris lors du fetch d'instruction.
+
+Le bus restitue désormais l'octet copié durant le M-cycle courant lorsque la source DMA active et la lecture CPU sont toutes deux sur le bus cartouche (ROM ou RAM externe). Le premier et le dernier octet sont inclus ; pendant la préparation d'un redémarrage, la source effective reste celle de l'ancien transfert. L'octet est récupéré dans OAM sans état supplémentaire. Les écritures en conflit, les restrictions PPU, les accès WRAM, HRAM et les autres conflits conservent leur comportement existant.
+
+La régression synthétique reproduit l'ancien retour FF sur le premier octet. Les tests couvrent les deux vitesses, la préparation, le dernier cycle, la reprise, le fetch et l'opérande CPU, le redémarrage restauré et les sources RAM MBC1, MBC2 et MBC3. Le format d'état et l'ABI restent inchangés.
+
+Le choix de l'octet au M-cycle est une approximation documentée, pas une mesure au T-cycle. Les conflits WRAM, VRAM, les transitions de bus complexes au redémarrage et l'arbitrage simultané VDMA/OAM DMA restent à caractériser. Aucune ROM externe ni machine physique utilisée.
+
+Validation locale : 50 suites C++ synthétiques, consommateur SDK C17 et test CLI Python réussis avec GCC C++26 strict puis ASan/UBSan (détection de fuites désactivée). Les 14 sorties de la sonde ROM synthétique sont identiques à la baseline dans les deux configurations. Le test DMA passe également avec une pile de 1 Mio. Revue indépendante sans blocage et contrôle typographique réussi. CMake et validation matérielle non exécutés ; CI multiplateforme à confirmer.

@@ -342,6 +342,11 @@ std::uint8_t Bus::read_mcycle(std::uint16_t address) {
     wait_for_dma();
     const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
+    // Le bus cartouche expose l'octet copié durant ce M-cycle.
+    // Les conflits simultanés avec VDMA restent à modéliser.
+    if ((blocked || oam_dma_.blocks(address)) && Cartridge::handles(address) &&
+        oam_dma_.source_on_cartridge_bus() && !dma_blocked())
+        return oam_[oam_dma_.transferred_bytes() - 1];
     wait_for_dma();
     if (blocked || oam_dma_.blocks(address) || lcd_.blocks(address)) return 0xff;
     return peek(address);

@@ -146,7 +146,7 @@ void bus_dma(bool doubled) {
         bus.write_mcycle(static_cast<std::uint16_t>(0xa000u + i), static_cast<std::uint8_t>(i));
     bus.write_mcycle(0xff46, 0xa0);
     bus.idle_mcycle();
-    check(bus.read_mcycle(0xa000) == 0xff, "Conflit OAM DMA sur cartouche");
+    check(bus.read_mcycle(0xa000) == 0, "Conflit OAM DMA sur cartouche");
     for (unsigned i = 0; i < 159; ++i) bus.idle_mcycle();
     for (unsigned i = 0; i < 160; ++i)
         check(bus.peek(static_cast<std::uint16_t>(0xfe00u + i)) == i, "OAM DMA de banque RAM 3");
