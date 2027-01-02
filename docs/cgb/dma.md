@@ -83,3 +83,13 @@ Les régressions synthétiques aux deux vitesses couvrent les quatre plages sour
 Cette séparation découle de la topologie des bus documentée ; elle n'est pas une mesure électrique sur toutes les révisions CGB. La restitution des données en conflit WRAM/VRAM, les courses sous-cycle et la concurrence VDMA restent ouvertes. Aucun changement de durée, du codec d'état ou de l'ABI.
 
 Validation locale : 50 suites C++, SDK C17 et CLI Python réussis en GCC C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du bus. Le test DMA final passe aussi en O0 avec pile de 1 Mio ; les 14 sondes ROM synthétiques sont identiques à la baseline dans les deux configurations. Revue indépendante sans défaut bloquant ; attente mode 2 bornée dans le test. Contrôle typographique réussi. CMake indisponible localement, CI de cette tranche et matériel réel à confirmer.
+
+## OAM DMA et VDMA simultanés sur des bus distincts
+
+La séparation cartouche/WRAM décrite dans [Pan Docs OAM DMA](https://gbdev.io/pandocs/OAM_DMA_Transfer.html#oam-dma-bus-conflicts) et la suspension CPU décrite dans [Pan Docs VDMA](https://gbdev.io/pandocs/VDMA.html) motivent une vérification des transferts concurrents sans conflit de source. Les 24 scénarios synthétiques font varier la vitesse, le sens de séparation des sources (OAM ROM/VDMA WRAM ou OAM WRAM/VDMA ROM), quatre positions du DMA OAM lors de l'armement GDMA et deux positions de démarrage OAM avant le HBlank réel du HDMA.
+
+Ils contrôlent les 32 dots d'un bloc VDMA, la lecture CPU après la suspension, l'avancement d'OAM durant l'attente, les octets des deux transferts, la banque VRAM non sélectionnée, le dernier octet OAM en conflit cartouche et le premier accès libre. L'attente HBlank des tests utilise désormais une limite d'une ligne, soit 114 M-cycles en vitesse normale et 228 en double vitesse.
+
+Aucune modification moteur : les 24 scénarios passent sur la baseline. Une mutation locale interdisant d'avancer OAM DMA pendant VDMA échoue sur l'avancement OAM, confirmant la sensibilité de la couverture. Test DMA strict, ASan/UBSan (detect_leaks=0) et O0 avec pile de 1 Mio réussis ; revue indépendante sans blocage. Cette preuve caractérise le modèle déterministe local, non l'arbitrage réel lorsque les deux DMA partagent une source, ni la valeur des conflits WRAM/VRAM ou les courses sous-cycle. Aucune ROM publique externe ni machine physique utilisée.
+
+Les 52 vérifications locales (50 suites C++, SDK C17 et CLI Python) passent également dans les deux configurations, en réutilisant les binaires de production et des suites inchangées. Contrôle typographique et git diff --check réussis. CI de cette tranche à confirmer.
