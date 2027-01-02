@@ -319,6 +319,8 @@ void Bus::idle_mcycle() { tick_mcycle(false); }
 void Bus::cpu_idle_mcycle() {
     wait_for_dma();
     idle_mcycle();
+    // HBlank peut armer un bloc pendant ce cycle, avant sa validation CPU.
+    wait_for_dma();
 }
 void Bus::idle_halted_mcycle() { tick_mcycle(true); }
 
@@ -330,6 +332,7 @@ std::uint8_t Bus::read_mcycle(std::uint16_t address) {
     wait_for_dma();
     const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
+    wait_for_dma();
     if (blocked || oam_dma_.blocks(address) || lcd_.blocks(address)) return 0xff;
     return peek(address);
 }
@@ -338,6 +341,7 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     wait_for_dma();
     const bool blocked = oam_dma_.blocks(address);
     idle_mcycle();
+    wait_for_dma();
     if (blocked || oam_dma_.blocks(address)) return;
     const bool video_blocked = lcd_.blocks(address);
     if (video_blocked && address != 0xff69 && address != 0xff6b) return;

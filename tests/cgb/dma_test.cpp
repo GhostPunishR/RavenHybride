@@ -278,6 +278,46 @@ void hdma_halt() {
     check(bus.peek(0x800f) == 16 && cpu.step() == 1 && cpu.state().b == 1, "HDMA terminé après réveil");
 }
 
+enum class BoundaryOperation { read, write, halt, internal };
+
+void hdma_cpu_boundary(bool doubled, BoundaryOperation operation) {
+    Rom rom{};
+    rom[0x100] = operation == BoundaryOperation::internal ? 0x03 : 0x76; // INC BC ou HALT.
+    for (unsigned i = 0; i < 16; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(i + 1);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0xff43, 1); // HBlank au dot 253.
+    set_vdma(bus, 0x200, 0x8000);
+    bus.write_mcycle(0xff40, 0x80);
+    const auto lcd_start = bus.dots();
+    bus.write_mcycle(0xff55, 0x80);
+    const unsigned step = doubled ? 2u : 4u;
+    const unsigned lead = operation == BoundaryOperation::internal ? 2u : 1u;
+    tick(bus, 252 / step - lead);
+    check((bus.peek(0xff41) & 3) == 3 && !bus.dma_blocked() &&
+          bus.peek(0x800f) == 0, "Avant frontière HDMA");
+    const auto before = bus.mcycles();
+    if (operation == BoundaryOperation::read) {
+        check(bus.read_mcycle(0x800f) == 16, "Lecture CPU après dernier octet HDMA");
+    } else if (operation == BoundaryOperation::write) {
+        bus.write_mcycle(0x800f, 0x77);
+        check(bus.peek(0x800f) == 0x77, "Écriture CPU après transfert HDMA");
+    } else {
+        std::optional<std::uint8_t> opcode;
+        check(cpu.step(&opcode) == lead + 32 / step &&
+              opcode == (operation == BoundaryOperation::internal ? 0x03 : 0x76) && cpu.state().pc == 0x101,
+              "Dernier cycle CPU suspendu par HDMA");
+        check(cpu.state().halted == (operation == BoundaryOperation::halt) && cpu.state().c == (operation == BoundaryOperation::internal ? 1 : 0),
+              "HALT ou INC BC seulement après HDMA");
+    }
+    check(!bus.dma_blocked() && bus.peek(0xff55) == 0xff &&
+          bus.peek(0x8000) == 1 && bus.peek(0x800f) == (operation == BoundaryOperation::write ? 0x77 : 16) &&
+          bus.mcycles() - before == lead + 32 / step &&
+          bus.dots() - lcd_start == 252 + step + 32, "Bloc HDMA complet avant validation CPU");
+}
+
 void hdma_internal_cpu_cycles() {
     Rom rom{};
     rom[0x100] = 0xe8; // ADD SP,e8 : deux cycles internes après les lectures.
@@ -326,6 +366,10 @@ int main() {
     }
     hdma_blocks();
     hdma_halt();
+    for (bool doubled : {false, true})
+        for (auto operation : {BoundaryOperation::read, BoundaryOperation::write,
+                               BoundaryOperation::halt, BoundaryOperation::internal})
+            hdma_cpu_boundary(doubled, operation);
     hdma_internal_cpu_cycles();
     vdma_limits();
     std::cout << "CGB: OAM DMA, restart, conflits, GDMA, HDMA, limites OK\n";
