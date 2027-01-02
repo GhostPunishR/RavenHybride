@@ -79,6 +79,49 @@ void oam_copy() {
     }
 }
 
+void oam_cartridge_reads(bool doubled) {
+    Rom rom{};
+    rom[0x100] = 0x7a;
+    for (unsigned i = 0; i < 160; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(0x20 + i);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0xc000, 0x99);
+    bus.write_mcycle(0xff80, 0x42);
+    bus.write_mcycle(0xff46, 2);
+    const auto start = bus.dots();
+    check(bus.read_mcycle(0x100) == 0x7a, "ROM libre pendant la préparation");
+    check(bus.read_mcycle(0x100) == 0x20 && bus.peek(0xfe00) == 0x20, "Premier octet sur le bus cartouche");
+    check(bus.read_mcycle(0xa000) == 0x21, "Lecture RAM externe sur le même bus");
+    check(bus.read_mcycle(0xc000) == 0x99, "WRAM libre pendant DMA cartouche");
+    check(bus.read_mcycle(0xfe00) == 0xff, "OAM toujours inaccessible au CPU");
+    check(bus.read_mcycle(0xff80) == 0x42, "HRAM libre pendant DMA cartouche");
+    tick(bus, 154);
+    check(bus.peek(0xfe9f) == 0, "Dernier octet pas encore copié");
+    check(bus.read_mcycle(0x100) == 0xbf && bus.peek(0xfe9f) == 0xbf, "Dernier octet du conflit cartouche");
+    check(bus.dots() - start == (doubled ? 322u : 644u), "Cadence inchangée");
+    check(bus.read_mcycle(0x100) == 0x7a, "ROM libre après DMA");
+}
+
+void oam_cartridge_fetch(bool doubled) {
+    Rom rom{};
+    rom[0x100] = 0x04; // INC B : instruction remplacée par le bus DMA.
+    rom[0x200] = 0x3e; // LD A,d8
+    rom[0x201] = 0x42;
+    rom[0x202] = 0x3c; // INC A
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0xff46, 2);
+    bus.idle_mcycle();
+    std::optional<std::uint8_t> opcode;
+    check(cpu.step(&opcode) == 2 && opcode == 0x3e && cpu.state().a == 0x42 &&
+          cpu.state().b == 0 && cpu.state().pc == 0x102, "Fetch et opérande sur le bus DMA");
+    check(cpu.step(&opcode) == 1 && opcode == 0x3c && cpu.state().a == 0x43 &&
+          cpu.state().pc == 0x103, "Fetch DMA suivant");
+}
+
 void oam_restart_and_sources() {
     Rom rom{};
     for (unsigned i = 0; i < 160; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(0x50 + i);
@@ -94,7 +137,7 @@ void oam_restart_and_sources() {
     check(bus.read_mcycle(0xc000) == 0xff && bus.peek(0xfe00) == 0x50,
           "OAM DMA transition de bus au redémarrage");
     check(bus.read_mcycle(0xc000) == 1, "OAM DMA source ROM libère WRAM");
-    check(bus.read_mcycle(0x200) == 0xff, "OAM DMA source ROM bloque cartouche");
+    check(bus.read_mcycle(0x200) == 0x52, "OAM DMA source ROM expose le troisième octet");
     tick(bus, 157);
     check(bus.peek(0xfe9f) == 0xef, "OAM DMA copie ROM complète");
     bus.write_mcycle(0xff4f, 1);
@@ -357,6 +400,10 @@ void vdma_limits() {
 
 int main() {
     oam_copy();
+    for (const bool doubled : {false, true}) {
+        oam_cartridge_reads(doubled);
+        oam_cartridge_fetch(doubled);
+    }
     oam_restart_and_sources();
     gdma_cpu_stall();
     for (bool doubled : {false, true}) {

@@ -41,10 +41,14 @@ public:
         copy_byte(read, write);
     }
 
+    [[nodiscard]] bool source_on_cartridge_bus() const noexcept {
+        return source_ < 0x8000 || (source_ >= 0xa000 && source_ < 0xc000);
+    }
+
     [[nodiscard]] bool blocks(std::uint16_t address) const noexcept {
         if (!active_ || address >= 0xff00) return false;
         if (address >= 0xfe00) return true;
-        if (source_ < 0x8000 || (source_ >= 0xa000 && source_ < 0xc000)) return address < 0xc000;
+        if (source_on_cartridge_bus()) return address < 0xc000;
         if (source_ < 0xa000) return address >= 0x8000 && address < 0xa000;
         return address >= 0xc000;
     }

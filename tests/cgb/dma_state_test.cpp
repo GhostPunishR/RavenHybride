@@ -109,7 +109,7 @@ void oam_restart() {
     check(b.peek(0xfe03)==4 && snapshot(b)[6]==5, "Préparation du restart");
     check(a.read_mcycle(0xc000)==0xff && b.read_mcycle(0xc000)==0xff &&
           b.peek(0xfe00)==0x50, "Conflit ancien bus puis nouvelle source");
-    check(a.read_mcycle(0x200)==0xff && b.read_mcycle(0x200)==0xff, "Conflit cartouche");
+    check(a.read_mcycle(0x200)==0x51 && b.read_mcycle(0x200)==0x51, "Conflit cartouche");
     check(a.read_mcycle(0xc000)==1 && b.read_mcycle(0xc000)==1, "WRAM libérée");
     for (unsigned i=0;i<157;++i) { tick(a,1); tick(b,1); same(a,b); }
     for (unsigned i=0;i<160;++i)

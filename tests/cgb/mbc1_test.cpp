@@ -141,7 +141,7 @@ void bus_dma(bool doubled) {
           "Sélection et lecture CPU cadencées");
     bus.write_mcycle(0xff46, 0x40);
     bus.idle_mcycle();
-    check(bus.read_mcycle(0x4000) == 0xff, "Conflit OAM DMA avec CPU sur cartouche");
+    check(bus.read_mcycle(0x4000) == 3, "Conflit OAM DMA avec CPU sur cartouche");
     for (unsigned i = 0; i < 159; ++i) bus.idle_mcycle();
     check(bus.peek(0xfe00) == 3 && bus.peek(0xfe9f) == 3, "OAM DMA lit la banque ROM sélectionnée");
     gdma(bus, 0x4000, 0);
@@ -154,8 +154,8 @@ void bus_dma(bool doubled) {
         bus.write_mcycle(static_cast<std::uint16_t>(0xa000u + i), static_cast<std::uint8_t>(i ^ 0x80u));
     bus.write_mcycle(0xff46, 0xa0);
     bus.idle_mcycle();
-    check(bus.read_mcycle(0xa000) == 0xff, "Conflit OAM DMA de RAM cartouche");
-    check(bus.read_mcycle(0x4000) == 0xff, "Conflit sur ROM pendant OAM DMA de RAM");
+    check(bus.read_mcycle(0xa000) == 0x80, "Conflit OAM DMA de RAM cartouche");
+    check(bus.read_mcycle(0x4000) == 0x81, "Conflit sur ROM pendant OAM DMA de RAM");
     check(bus.read_mcycle(0xc000) == 0, "Bus WRAM disponible");
     for (unsigned i = 0; i < 157; ++i) bus.idle_mcycle();
     for (unsigned i = 0; i < 160; ++i)
