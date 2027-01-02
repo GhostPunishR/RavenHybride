@@ -185,26 +185,33 @@ void transparent_and_window() {
     check(pixel(bus, 0, 1) == 0x1111 && pixel(bus, 4, 1) == 0x2222, "LCDC.1 désactive les OBJ");
 }
 
-void dma_snapshot() {
+void dma_snapshot(bool doubled) {
     Rom rom{};
-    rom[0] = 16;
-    rom[1] = 8;
-    rom[2] = 1;
+    rom[2] = 1; // Mot DMA d’une entrée non sélectionnée.
+    rom[4] = 16;
+    rom[5] = 8;
+    rom[6] = 2;
     InterruptController irq;
     Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
     setup_colors(bus);
     solid_tile(bus, 1, 1);
     solid_tile(bus, 2, 2);
-    sprite(bus, 0, {16, 8, 2, 0});
+    sprite(bus, 0, {0, 0, 0, 7});
+    sprite(bus, 1, {16, 8, 2, 0});
+    if (doubled) {
+        bus.write_mcycle(0xff4d, 1);
+        check(bus.begin_stop(), "Préparation double vitesse OBJ");
+        while (bus.speed_switching()) bus.advance_speed_switch();
+    }
     bus.write_mcycle(0xff40, 0x92);
-    tick(bus, 80); // La sélection de cette ligne est figée.
+    tick(bus, doubled ? 88 : 80); // Aligner le mot DMA sur le premier dot du fetch.
     bus.write_mcycle(0xff46, 0);
     tick(bus, 316);
-    check(bus.peek(0xfe02) == 1 && pixel(bus, 0, 0) == 0x4444, "DMA post-sélection ne modifie pas la ligne dans ce modèle");
+    check(bus.peek(0xfe02) == 1 && pixel(bus, 0, 0) == 0x5555, "Fetch OBJ lit la tuile DMA et l’attribut voisin non encore copié");
     tick(bus, 456);
-    check(pixel(bus, 0, 1) == 0x1111, "Recherche OAM masquée sur ligne suivante pendant DMA");
+    check(pixel(bus, 0, 1) == (doubled ? 0x4444 : 0x1111), "Recherche OAM selon durée du DMA");
     tick(bus, 456);
-    check(pixel(bus, 0, 2) == 0x3333, "Sélection rétablie après DMA");
+    check(pixel(bus, 0, 2) == 0x4444, "Sélection rétablie après DMA");
 }
 void dma_scan_conflict(bool doubled, bool partial) {
     Rom rom{};
@@ -258,8 +265,8 @@ int main() {
     object_limit();
     priorities();
     transparent_and_window();
-    dma_snapshot();
     for (bool doubled : {false, true}) {
+        dma_snapshot(doubled);
         dma_scan_conflict(doubled, false);
         dma_scan_conflict(doubled, true);
     }

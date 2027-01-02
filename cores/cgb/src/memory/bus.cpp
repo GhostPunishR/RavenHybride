@@ -275,6 +275,13 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
 }
 
 void Bus::tick_video(unsigned dots, bool halted, bool oam_dma_blocked) {
+    std::optional<std::uint16_t> dma_word;
+    if (oam_dma_blocked) {
+        // Le PPU voit le mot aligné de la dernière copie, dernier M-cycle inclus.
+        const unsigned offset = (oam_dma_.transferred_bytes() - 1u) & ~1u;
+        dma_word = static_cast<std::uint16_t>(oam_[offset] |
+            (static_cast<unsigned>(oam_[offset + 1]) << 8));
+    }
     for (unsigned elapsed = 0; elapsed < dots; ++elapsed) {
         if (!halted || general_dma_blocked()) {
             vram_dma_.tick_dot([this](std::uint16_t address) { return peek(address); },
@@ -290,7 +297,7 @@ void Bus::tick_video(unsigned dots, bool halted, bool oam_dma_blocked) {
             renderer_.scan_object(lcd_.dot() / 2, lcd_.ly(), lcd_.control(), oam_);
         }
         const bool drawing_complete = previous_mode == Lcd::Mode::drawing &&
-            renderer_.tick_pixel(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_);
+            renderer_.tick_pixel(lcd_.ly(), lcd_.control(), vram_, bg_palette_, obj_palette_, dma_word);
         if (lcd_.tick_dot(drawing_complete)) vram_dma_.notify_hblank();
         const auto mode = lcd_.mode();
         if (mode != previous_mode) {

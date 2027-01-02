@@ -43,8 +43,20 @@ void ObjFetcher::begin(unsigned scx, unsigned wx, bool window) noexcept {
     busy_ = true;
 }
 
+void ObjFetcher::latch_tile(std::uint16_t word, bool tall) noexcept {
+    auto& row = rows_[next_];
+    const unsigned size = tall ? 16u : 8u;
+    // Taille LCDC supposée stable depuis la sélection : retrouver la ligne brute.
+    const unsigned raw = ((row.offset / 2) & (size - 1)) ^
+        ((row.attributes & 0x40) != 0 ? size - 1 : 0u);
+    row.attributes = word >> 8;
+    const unsigned tile = word & (tall ? 0xfeu : 0xffu);
+    const unsigned flipped = raw ^ ((row.attributes & 0x40) != 0 ? size - 1 : 0u);
+    row.offset = tile * 16 + flipped * 2;
+}
+
 ObjFetcher::BusUse ObjFetcher::tick(unsigned x, unsigned scx, unsigned wx, bool window,
-    const BgFetcher::Vram& vram) noexcept {
+    const BgFetcher::Vram& vram, std::optional<std::uint16_t> dma_word, bool tall) noexcept {
     if (!busy_) {
         if (next_ >= count_ || rows_[next_].x >= 168 || rows_[next_].x > x + 8) return BusUse::idle;
         begin(scx, wx, window);
@@ -53,6 +65,7 @@ ObjFetcher::BusUse ObjFetcher::tick(unsigned x, unsigned scx, unsigned wx, bool 
         --alignment_;
         return BusUse::align;
     }
+    if (phase_ == 0 && dma_word) latch_tile(*dma_word, tall);
     const auto& row = rows_[next_];
     const unsigned bank = (row.attributes >> 3) & 1u;
     ++phase_;

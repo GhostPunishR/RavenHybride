@@ -78,6 +78,33 @@ void format_and_rejections() {
     for (unsigned i = 0; i < 8; ++i) same_pop(fetcher, restored);
 }
 
+void dma_word_latch(bool tall) {
+    ObjFetcher a;
+    const unsigned size = tall ? 16u : 8u;
+    a.add({8, 0x20 + (size - 3) * 2, 0x40, 4}); // Ligne brute 2, retournée initialement.
+    a.start();
+    BgFetcher::Vram vram{};
+    const unsigned tile = tall ? 0xfeu : 0xffu;
+    vram[1][tile * 16 + 4] = 0x01;
+    std::optional<std::uint16_t> word = 0x29ff; // Banque 1, flip X, palette 1, sans flip Y.
+    for (unsigned dot = 0; dot < 5; ++dot)
+        check(a.tick(0, 0, 0, false, vram, word, tall) == ObjFetcher::BusUse::align,
+              "Alignement OBJ inchangé par DMA");
+    check(a.tick(0, 0, 0, false, vram, word, tall) == ObjFetcher::BusUse::fetch,
+          "Capture du mot au premier dot de fetch");
+    auto b = restore(a);
+    word.reset(); // Port libéré après capture.
+    for (unsigned dot = 1; dot < 6; ++dot)
+        check(a.tick(0, 0, 0, false, vram, word, tall) ==
+              b.tick(0, 0, 0, false, vram, word, tall), "Reprise du mot DMA capturé");
+    const auto pixel = a.pop();
+    const auto restored = b.pop();
+    check(pixel.index == 1 && pixel.attributes == 0x29 &&
+          restored.index == pixel.index && restored.attributes == pixel.attributes &&
+          snapshot(a) == snapshot(b), "Tuile, banque, flips, palette et état OBJ capturés");
+    for (unsigned x = 1; x < 8; ++x) check(a.pop().index == 0, "Flip horizontal DMA");
+}
+
 void overlap_and_ring() {
     ObjFetcher a;
     a.add({10, 0x10, 0x03, 1});
@@ -152,6 +179,8 @@ void checkpoint_each_dot() {
 
 int main() {
     format_and_rejections();
+    dma_word_latch(false);
+    dma_word_latch(true);
     overlap_and_ring();
     selection_and_restart();
     checkpoint_each_dot();

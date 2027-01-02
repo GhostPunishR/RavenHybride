@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <optional>
 
 namespace ravenhybride::cgb {
 
@@ -21,7 +22,8 @@ public:
     void add(Row row) noexcept;
     void start() noexcept;
     [[nodiscard]] BusUse tick(unsigned x, unsigned scx, unsigned wx, bool window,
-                              const BgFetcher::Vram& vram) noexcept;
+                              const BgFetcher::Vram& vram, std::optional<std::uint16_t> dma_word = std::nullopt,
+                              bool tall = false) noexcept;
     [[nodiscard]] BgFetcher::Pixel pop() noexcept;
 
     [[nodiscard]] bool matches_scan(unsigned scanned, bool sorted, bool complete) const noexcept;
@@ -37,6 +39,7 @@ private:
         unsigned priority{255};
     };
     void begin(unsigned scx, unsigned wx, bool window) noexcept;
+    void latch_tile(std::uint16_t word, bool tall) noexcept;
     void merge(unsigned x) noexcept;
 
     std::array<Row, 10> rows_{};

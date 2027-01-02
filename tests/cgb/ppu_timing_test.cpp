@@ -120,9 +120,9 @@ void progressive_oam() {
     tick(bus, 72);
     check(mode(bus) == 3 && bus.peek(0xfe00) == 0, "DMA a changé OAM avant fin mode 2");
     tick(bus, 180);
-    check(bus.framebuffer()[0] == 0x1234 && bus.framebuffer()[159] == 0x7fff && mode(bus) == 3, "Objet retenu rendu progressivement et mode 3 prolongé malgré DMA");
+    check(bus.framebuffer()[0] == 0 && bus.framebuffer()[159] == 0x7fff && mode(bus) == 3, "Objet retenu avec tuile DMA vide et mode 3 prolongé");
     tick(bus, 4);
-    check(mode(bus) == 0 && bus.framebuffer()[0] == 0x1234, "Objet déjà examiné reste dans la sélection");
+    check(mode(bus) == 0 && bus.framebuffer()[0] == 0, "Objet sélectionné utilise le mot DMA");
     tick(bus, 456);
     check(bus.framebuffer()[160] == 0 && mode(bus) == 0, "Nouvelle sélection après modification OAM");
 }

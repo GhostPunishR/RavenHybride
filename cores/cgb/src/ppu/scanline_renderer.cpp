@@ -97,14 +97,14 @@ void ScanlineRenderer::fetch_bg(unsigned line, std::uint8_t control, const Vram&
 }
 
 bool ScanlineRenderer::tick_pixel(unsigned line, std::uint8_t control, const Vram& vram,
-    const PaletteRam& bg, const PaletteRam& obj) noexcept {
+    const PaletteRam& bg, const PaletteRam& obj, std::optional<std::uint16_t> dma_word) noexcept {
     if (line >= height || x_ >= width) return false;
     if (warmup_ == 0 && fine_discard_ == 0 && !window_active_ && window_visible(control) && x_ + 7 >= wx_) {
         start_window();
         warmup_ = 6;
     }
     if (warmup_ == 0 && fine_discard_ == 0) {
-        const auto use = objects_.tick(x_, scx_, wx_, window_active_, vram);
+        const auto use = objects_.tick(x_, scx_, wx_, window_active_, vram, dma_word, (control & 4) != 0);
         if (use == ObjFetcher::BusUse::align) {
             fetch_bg(line, control, vram);
             return false;

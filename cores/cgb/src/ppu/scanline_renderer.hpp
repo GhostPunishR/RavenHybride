@@ -34,7 +34,8 @@ public:
     void scan_object(unsigned entry, unsigned line, std::uint8_t control, const Oam& oam) noexcept;
     void start_drawing(std::uint8_t control) noexcept;
     [[nodiscard]] bool tick_pixel(unsigned line, std::uint8_t control, const Vram& vram,
-                                  const PaletteRam& bg, const PaletteRam& obj) noexcept;
+                                  const PaletteRam& bg, const PaletteRam& obj,
+                                  std::optional<std::uint16_t> dma_word = std::nullopt) noexcept;
     void finish_frame() noexcept;
 
     [[nodiscard]] bool matches_lcd(const Lcd& lcd) const noexcept;

@@ -14,6 +14,8 @@ public:
     [[nodiscard]] std::uint8_t read_register() const noexcept { return page_; }
     [[nodiscard]] bool active() const noexcept { return active_; }
 
+    [[nodiscard]] unsigned transferred_bytes() const noexcept { return index_; }
+
     void start(std::uint8_t page) {
         if (page >= 0xe0)
             throw std::runtime_error("Source OAM DMA CGB non implémentée");
