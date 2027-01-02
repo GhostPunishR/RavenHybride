@@ -48,3 +48,34 @@ Le contrat CLI est exercé par un test Python utilisant uniquement des ROM synth
 Preuves locales : 48 suites C++ et le test CLI Python passent avec GCC 14.2.0 en C++26 strict (O2, -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Werror) et sous ASan/UBSan (detect_leaks=0). Les 14 scénarios de sonde historiques restent identiques à la référence et entre builds strict et instrumenté. Le test CPU en O0 passe avec une pile de 1 Mio (opcode_observation : 666768 octets selon GCC). Revue indépendante sans blocage. CMake indisponible localement : compilation directe, CI à confirmer. Les binaires Mooneye externes n'ont pas pu être récupérés dans cet environnement ; aucun test externe ni matériel physique n'est déclaré validé.
 
 Prochaine tranche : exécuter des ROM autorisées compatibles CGB dès qu'elles sont accessibles ; compléter les registres et le comportement série manquants si nécessaire, sans contourner les tests.
+
+## Validation externe Blargg CGB Sound
+
+La sonde accepte `--blargg`, distinct de `--mooneye`. Le [protocole mémoire publié par Shay Green (Blargg)](https://github.com/retrio/gb-test-roms/blob/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/cgb_sound/readme.txt) définit la signature DE B0 61 à A001-A003 et le statut à A000 (80 en cours, 00 succès, autres valeurs échec). La sonde observe d'abord la signature avec l'état en cours, puis un statut final avec signature valide, sans cycle supplémentaire ni écriture de cartouche. Elle affiche `blargg_code` en décimal uniquement lorsqu'un verdict est reconnu. Le mode historique et le protocole Mooneye restent inchangés. Cette option est réservée aux tests utilisant ce protocole, pas à toutes les ROM Blargg.
+
+```sh
+cgb_rom_probe /chemin/externe/01-registers.gb 10000000 --blargg
+```
+
+Les 12 ROM individuelles CGB Sound ont été obtenues à partir du [miroir public des ROM de diagnostic de Blargg](https://github.com/retrio/gb-test-roms/tree/c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15/cgb_sound/rom_singles), révision c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15, et vérifiées par empreinte de blob Git. Aucune ROM, source tierce ou donnée de test tierce n'est versionnée. Les fichiers restent hors dépôt suivi. Mooneye est sous licence MIT, mais ses binaires n'ont pas pu être obtenus dans cet environnement.
+
+| ROM individuelle | SHA-256 |
+| --- | --- |
+| `01-registers.gb` | `8415d6c69f7954e9365a586bac235f5ce39270ece32c09cb8ebbbff043b9852c` |
+| `02-len ctr.gb` | `a1ccf47375a2bede3077ac85a4903cb037dd8a4c7c85fc5d0c176af52915271f` |
+| `03-trigger.gb` | `70173be396d14ac955c47aededcee90ba994206cc403273d0bb49ba163ae23ef` |
+| `04-sweep.gb` | `abfd1f6fa9e6701e46135ac9f5bb5b10a46cde22d0fc34922636aa09a5647483` |
+| `05-sweep details.gb` | `f51a80c5538fe4b3afbc5c9af0e689a67869b1e2bbb73d4c60a8874826d056cb` |
+| `06-overflow on trigger.gb` | `5701414d13ba55d25b59d13076e2e9cb59a9da6890595b41464f957605e317c0` |
+| `07-len sweep period sync.gb` | `47d57ba87c3a93050ee340cf49b9d276e62e9573542b92b1de5fa2f17e3716c1` |
+| `08-len ctr during power.gb` | `be7948c70946e0b81c178b8778ef1907231e734650062f8fa8cdb1ceb5ac8c65` |
+| `09-wave read while on.gb` | `9b101c68b2de1930df74c19aaf22cce74d37dd5aade93855c805ecb2e1e83fd3` |
+| `10-wave trigger while on.gb` | `cbea1771a5384f4d8f8a249056224a750ad5ee4671297836e4ba87e689af2a23` |
+| `11-regs after power.gb` | `d347dd195a78c2d0f665b94da493a857218f032b014654b84ddb01f7b8e9befc` |
+| `12-wave.gb` | `7bbd2e78e159de4297f567fec7851f9b90c3076d18d1043af5f30e14bd66cd0a` |
+
+Baseline moteur : commit 47699558cf7b0d18a3fa011c02a40ac00cb068cb, profil CGB post-boot, indicateur CGB natif, budget de 10000000 appels. Les 12 tests, en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0), s'arrêtent par `status=error` après 61586 appels, 488940 dots, 4 trames, PC C70D. Une instrumentation locale limitée au message d'exception identifie une écriture FF47 (BGP) non implémentée. Aucun verdict APU n'a été obtenu, et aucun comportement matériel n'est déduit de ces arrêts. Pan Docs, [palettes monochromes](https://gbdev.io/pandocs/Palettes.html), distingue BGP/OBP des palettes CGB ; le traitement des accès et de leur état devra être défini avant d'étendre le moteur.
+
+Tests synthétiques du CLI : signature valide, absence d'état en cours, signature partielle, RAM absente, codes de succès et d'échec, budget, STOP, erreur et exclusivité des protocoles. Les 14 sorties historiques sont identiques à la baseline dans les deux configurations. Revue indépendante sans défaut bloquant. La validation externe reste partielle.
+
+Les 52 vérifications locales passent en strict et sous ASan/UBSan, avec sonde recompilée et binaires moteur/tests inchangés réutilisés. Contrôle typographique et git diff --check réussis. CI de cette tranche à confirmer ; les 12 tests externes restent sans verdict.
