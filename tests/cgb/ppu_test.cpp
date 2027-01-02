@@ -159,6 +159,72 @@ void hdma_lcd_off() {
     tick(bus, 32);
     check(bus.peek(0x8010) == 0x78 && bus.peek(0xff55) == 0xff, "HDMA repris après activation LCD");
 }
+void hdma_disable_during_transfer(bool doubled, unsigned off_dot, unsigned blocks = 4) {
+    Rom rom{};
+    for (unsigned i = 0; i < 64; ++i) rom[i] = static_cast<std::uint8_t>(i + 1);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) {
+        bus.write_mcycle(0xff4d, 1);
+        check(bus.begin_stop(), "Préparation double vitesse LCD/HDMA");
+        while (bus.speed_switching()) bus.advance_speed_switch();
+    }
+    const unsigned step = doubled ? 2u : 4u;
+    const unsigned arm_dot = off_dot >= 144 * 456 ? 144 * 456 : 0;
+    bus.write_mcycle(0xff41, 8); // Source STAT HBlank.
+    bus.write_mcycle(0xff40, 0x80);
+    tick(bus, arm_dot);
+    bus.write_mcycle(0xff55, static_cast<std::uint8_t>(0x80u | (blocks - 1)));
+    tick(bus, off_dot - arm_dot - step);
+    check(!bus.dma_blocked(), "Avant extinction, aucun bloc en cours");
+    irq.set_flags(0);
+    const auto dots = bus.dots();
+    bus.write_mcycle(0xff40, 0);
+    const bool crosses_hblank = off_dot == 252 - step;
+    const unsigned copied = arm_dot == 0 && off_dot + step >= 252 ? 1u : 0u;
+    check(bus.dots() - dots == step + (crosses_hblank ? 32u : 0u) &&
+          mode(bus) == 0 && bus.peek(0xff44) == 0, "Extinction au terme du cycle CPU");
+    check((flags(irq) & 2u) == (crosses_hblank ? 2u : 0u),
+          "Extinction arme HDMA sans créer de front STAT fictif");
+    if (copied == blocks) {
+        check(!bus.dma_blocked() && bus.peek(0xff55) == 0xff &&
+              bus.peek(0x8010) == 0, "HDMA déjà terminé avant extinction");
+        return;
+    }
+    const unsigned offset = copied * 16;
+    const auto last = static_cast<std::uint16_t>(0x800f + offset);
+    check(bus.dma_blocked() && !bus.general_dma_blocked() &&
+          bus.peek(0xff55) == blocks - copied - 1 && bus.peek(last) == 0,
+          "Extinction arme un bloc HDMA, sans copie anticipée");
+    tick(bus, 32 - step);
+    check(bus.dma_blocked() && bus.peek(last) == 0, "Bloc encore en cours avant dernier cycle");
+    tick(bus, step);
+    const unsigned remaining = blocks - copied - 1;
+    check(!bus.dma_blocked() && bus.peek(last) == offset + 16 &&
+          bus.peek(0xff55) == (remaining ? remaining - 1 : 0xffu),
+          "Un seul bloc complet en 32 dots puis attente");
+    for (unsigned i = 0; i <= offset + 15; ++i)
+        check(bus.peek(static_cast<std::uint16_t>(0x8000 + i)) == i + 1, "HDMA contenu après extinction");
+    bus.write_mcycle(0xff40, 0); // Pas de nouveau front.
+    tick(bus, 456);
+    const auto next = static_cast<std::uint16_t>(last + 1);
+    check(!bus.dma_blocked() && bus.peek(next) == 0 &&
+          bus.peek(0xff55) == (remaining ? remaining - 1 : 0xffu),
+          "LCD éteint ne déclenche pas d'autre bloc");
+    if (remaining == 0) return;
+    bus.write_mcycle(0xff40, 0x80);
+    tick(bus, 252);
+    check(bus.dma_blocked() && bus.peek(next) == 0, "Reprise au premier HBlank après allumage");
+    tick(bus, 32);
+    check(bus.peek(next) == offset + 17 && !bus.dma_blocked(), "Reprise des adresses HDMA");
+    bus.write_mcycle(0xff55, 0); // Annulation du bloc restant.
+    const auto status = bus.peek(0xff55);
+    bus.write_mcycle(0xff40, 0);
+    tick(bus, 32);
+    check(!bus.dma_blocked() && bus.peek(0xff55) == status,
+          "Extinction ne relance pas un HDMA annulé ou terminé");
+}
+
 } // namespace
 
 int main() {
@@ -168,5 +234,12 @@ int main() {
     video_access();
     hdma_lcd_off();
     hdma_vblank_double_speed();
+    for (bool doubled : {false, true}) {
+        const unsigned step = doubled ? 2u : 4u;
+        for (const unsigned dot : {16u, 96u, 252u - step, 300u, 144u * 456u + 16u})
+            hdma_disable_during_transfer(doubled, dot);
+        hdma_disable_during_transfer(doubled, 16, 1);
+        hdma_disable_during_transfer(doubled, 252 - step, 1);
+    }
     std::cout << "CGB: LCD, modes, LY, STAT, accès vidéo et HDMA OK\n";
 }

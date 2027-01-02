@@ -382,8 +382,11 @@ void Bus::write_mcycle(std::uint16_t address, std::uint8_t value) {
     } else if (Apu::handles(address)) {
         apu_.write(address, value, apu_divider_high());
     } else if (address == 0xff40) {
+        const bool was_enabled = lcd_.enabled();
         renderer_.control_changed(lcd_.control(), value);
         lcd_.write_control(value);
+        // L'extinction déclenche un dernier bloc HDMA, sans front STAT fictif.
+        if (was_enabled && !lcd_.enabled()) vram_dma_.notify_hblank();
     } else if (address == 0xff41) {
         lcd_.write_status(value);
     } else if (address == 0xff42 || address == 0xff43 || address == 0xff4a || address == 0xff4b) {

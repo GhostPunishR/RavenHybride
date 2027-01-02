@@ -186,6 +186,44 @@ void hdma_half_dot_and_cancel() {
     }
 }
 
+void hdma_lcd_disable_replay(bool doubled) {
+    Rom rom{};
+    rom[0x100] = 0xe0; rom[0x101] = 0x40; // LDH [LCDC], A (A=0).
+    rom[0x102] = 0x04; // INC B après HDMA.
+    InterruptController irq_a, irq_b;
+    Bus a(rom, irq_a, Cartridge::ImageKind::synthetic), b(rom, irq_b, Cartridge::ImageKind::synthetic);
+    Cpu ca(a, irq_a), cb(b, irq_b);
+    if (doubled) {
+        a.write_mcycle(0xff4d, 1);
+        check(a.begin_stop(), "Préparation double vitesse LCD/HDMA");
+        while (a.speed_switching()) a.advance_speed_switch();
+    }
+    a.write_mcycle(0xff40, 0x80);
+    setup(a, 0x81);
+    check(!a.dma_blocked() && ca.step() == 3 && ca.state().pc == 0x102 &&
+          a.dma_blocked() && a.peek(0xff40) == 0, "Instruction LCDC arme HDMA");
+    const auto dots = a.dots();
+    for (unsigned i = 0; i < 3; ++i)
+        check(ca.step() == 1 && ca.state().pc == 0x102, "CPU suspendu pendant bloc d'extinction");
+    restore(a, b);
+    std::array<std::uint8_t, Cpu::snapshot_size> cpu{};
+    check(ca.export_state(cpu) && cb.import_state(cpu) && b.dma_blocked() &&
+          !b.general_dma_blocked(), "Reprise du bloc HDMA LCD éteint");
+    while (a.dma_blocked()) {
+        check(ca.step() == 1 && cb.step() == 1 && ca.state() == cb.state() &&
+              cb.state().pc == 0x102, "CPU suspendu jusqu'au dernier octet");
+        same(a, b);
+    }
+    check(a.dots() - dots == 32 && b.peek(0x800f) == 16 &&
+          b.peek(0x8010) == 0 && b.peek(0xff55) == 0,
+          "Bloc partiel restauré, attente LCD éteint");
+    for (unsigned i = 0; i < 16; ++i)
+        check(b.peek(static_cast<std::uint16_t>(0x8000 + i)) == i + 1, "Octets restaurés");
+    check(ca.step() == 1 && cb.step() == 1 && ca.state() == cb.state() &&
+          cb.state().b == 1, "Première instruction après bloc d'extinction");
+    same(a, b);
+}
+
 void hdma_bus_and_terminal() {
     const Rom rom{};
     InterruptController irq_a,irq_b;
@@ -219,5 +257,7 @@ int main() {
     oam_restart();
     gdma_cpu_replay();
     hdma_half_dot_and_cancel();
+    hdma_lcd_disable_replay(false);
+    hdma_lcd_disable_replay(true);
     hdma_bus_and_terminal();
 }
