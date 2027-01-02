@@ -42,13 +42,13 @@ public:
     }
 
     [[nodiscard]] bool source_on_cartridge_bus() const noexcept {
-        return source_ < 0x8000 || (source_ >= 0xa000 && source_ < 0xc000);
+        return on_cartridge_bus(source_);
     }
 
     [[nodiscard]] bool blocks(std::uint16_t address) const noexcept {
         if (!active_ || address >= 0xff00) return false;
         if (address >= 0xfe00) return true;
-        if (source_on_cartridge_bus()) return address < 0xc000;
+        if (source_on_cartridge_bus()) return on_cartridge_bus(address);
         if (source_ < 0xa000) return address >= 0x8000 && address < 0xa000;
         return address >= 0xc000;
     }
@@ -84,6 +84,10 @@ public:
     }
 
 private:
+    [[nodiscard]] static constexpr bool on_cartridge_bus(std::uint16_t address) noexcept {
+        return address < 0x8000 || (address >= 0xa000 && address < 0xc000);
+    }
+
     template<class Read, class Write>
     void copy_byte(Read read, Write write) {
         if (!active_) return;
