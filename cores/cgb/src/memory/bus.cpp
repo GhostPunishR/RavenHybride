@@ -274,7 +274,7 @@ std::uint8_t Bus::peek(std::uint16_t address) const {
     throw std::runtime_error("Lecture CGB non implémentée");
 }
 
-void Bus::tick_video(unsigned dots, bool halted) {
+void Bus::tick_video(unsigned dots, bool halted, bool oam_dma_blocked) {
     for (unsigned elapsed = 0; elapsed < dots; ++elapsed) {
         if (!halted || general_dma_blocked()) {
             vram_dma_.tick_dot([this](std::uint16_t address) { return peek(address); },
@@ -285,7 +285,8 @@ void Bus::tick_video(unsigned dots, bool halted) {
                 });
         }
         const auto previous_mode = lcd_.mode();
-        if (previous_mode == Lcd::Mode::oam && (lcd_.dot() & 1u) != 0) {
+        // Le DMA OAM masque les entrées examinées, sans arrêter le scan.
+        if (previous_mode == Lcd::Mode::oam && (lcd_.dot() & 1u) != 0 && !oam_dma_blocked) {
             renderer_.scan_object(lcd_.dot() / 2, lcd_.ly(), lcd_.control(), oam_);
         }
         const bool drawing_complete = previous_mode == Lcd::Mode::drawing &&
@@ -310,9 +311,11 @@ void Bus::tick_mcycle(bool halted) {
     timer_.tick_mcycle();
     serial_.tick_mcycle(mcycles_ + (boot_profile_ == BootProfile::cgb_post_boot ? post_boot_divider / 4u : 0u));
     if (divider_high && !apu_divider_high()) apu_.clock_divider_falling_edge();
+    const bool oam_active_before = oam_dma_.active();
     oam_dma_.tick_mcycle([this](std::uint16_t address) { return peek(address); },
         [this](unsigned index, std::uint8_t value) { oam_[index] = value; });
-    tick_video(dots, halted);
+    // Le port reste occupé pendant le M-cycle de la dernière copie.
+    tick_video(dots, halted, oam_active_before || oam_dma_.active());
 }
 
 void Bus::idle_mcycle() { tick_mcycle(false); }
@@ -466,7 +469,7 @@ void Bus::advance_speed_switch() {
     dots_ += dots;
     cartridge_.tick(dots);
     apu_.tick(dots);
-    tick_video(dots, false);
+    tick_video(dots, false, oam_dma_.active());
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
 }
 

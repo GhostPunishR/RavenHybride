@@ -192,7 +192,7 @@ private:
     [[nodiscard]] bool apu_divider_high() const noexcept;
     void reset_divider() noexcept;
     void tick_mcycle(bool halted);
-    void tick_video(unsigned dots, bool halted);
+    void tick_video(unsigned dots, bool halted, bool oam_dma_blocked);
     void wait_for_dma();
     [[nodiscard]] std::size_t wram_offset(std::uint16_t address) const noexcept;
 

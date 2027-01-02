@@ -202,8 +202,53 @@ void dma_snapshot() {
     tick(bus, 316);
     check(bus.peek(0xfe02) == 1 && pixel(bus, 0, 0) == 0x4444, "DMA post-sélection ne modifie pas la ligne dans ce modèle");
     tick(bus, 456);
-    check(pixel(bus, 0, 1) == 0x3333, "Sélection ligne suivante après DMA");
+    check(pixel(bus, 0, 1) == 0x1111, "Recherche OAM masquée sur ligne suivante pendant DMA");
+    tick(bus, 456);
+    check(pixel(bus, 0, 2) == 0x3333, "Sélection rétablie après DMA");
 }
+void dma_scan_conflict(bool doubled, bool partial) {
+    Rom rom{};
+    const unsigned step = doubled ? 2u : 4u;
+    const unsigned last_blocked = 10 * step / 2 - 1;
+    auto object = [&](unsigned index, std::uint8_t x) {
+        const auto offset = 0x200 + index * 4;
+        rom[offset] = 16;
+        rom[offset + 1] = x;
+        rom[offset + 2] = 1;
+    };
+    object(0, 8);
+    object(last_blocked, 16);
+    object(39, 24);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    if (doubled) {
+        bus.write_mcycle(0xff4d, 1);
+        check(bus.begin_stop(), "Préparation double vitesse OAM");
+        while (bus.speed_switching()) bus.advance_speed_switch();
+    }
+    setup_colors(bus);
+    solid_tile(bus, 1, 1);
+    bus.write_mcycle(0xff41, 8); // IRQ STAT à l'entrée HBlank.
+    bus.write_mcycle(0xff46, 2);
+    // Après 150 M-cycles, 149 octets copiés. L'écriture LCDC en copie un de plus.
+    tick(bus, (partial ? 150u : 1u) * step);
+    bus.write_mcycle(0xff40, 0x92);
+    tick(bus, 80);
+    check((bus.peek(0xff41) & 3) == 3, "Recherche OAM reste de 80 dots");
+    tick(bus, 172);
+    check((bus.peek(0xff41) & 3) == (partial ? 3 : 0) &&
+          ((irq.flags() & 2) != 0) == !partial, "Pénalité OBJ et front STAT selon sélection");
+    tick(bus, 148);
+    check((irq.flags() & 2) != 0, "HBlank atteint après sélection partielle");
+    check(pixel(bus, 0, 0) == 0x1111 && pixel(bus, 8, 0) == 0x1111,
+          "OAM DMA masque les entrées déjà copiées, dernier M-cycle inclus");
+    check(pixel(bus, 16, 0) == (partial ? 0x3333 : 0x1111),
+          "Recherche reprend seulement après libération du port OAM");
+    tick(bus, 2 * 456);
+    check(pixel(bus, 0, 2) == 0x3333 && pixel(bus, 8, 2) == 0x3333 &&
+          pixel(bus, 16, 2) == 0x3333, "Tous les objets redeviennent visibles après DMA");
+}
+
 } // namespace
 
 int main() {
@@ -214,5 +259,9 @@ int main() {
     priorities();
     transparent_and_window();
     dma_snapshot();
+    for (bool doubled : {false, true}) {
+        dma_scan_conflict(doubled, false);
+        dma_scan_conflict(doubled, true);
+    }
     std::cout << "CGB: sprites 8x8/8x16, clipping, sélection OAM, transparence et priorités OK\n";
 }
