@@ -666,29 +666,63 @@ void stop_wake() {
           cpu.state().pc == 0x103 && irq.flags() == 0xf0, "STOP réveil sur ligne basse");
 }
 
+void stop_atypical(bool doubled, bool held, bool pending, bool armed) {
+    constexpr std::array<std::uint8_t, 3> program{0x10, 0x04, 0x0c};
+    const auto rom = rom_with(program);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    std::array<std::uint8_t, Bus::clock_snapshot_size> clock{};
+    check(bus.export_clock_state(clock), "Export horloges STOP");
+    clock[19] = doubled ? 1 : 0;
+    clock[22] = 1; // DIV=$0100.
+    check(bus.import_clock_state(clock), "Vitesse et DIV STOP");
+    bus.write_mcycle(0xff00, 0x20);
+    if (held) bus.set_buttons(1);
+    bus.write_mcycle(0xff4d, armed ? 1 : 0);
+    irq.set_enable(1);
+    irq.set_flags(pending ? 1 : 4); // Une IRQ masquée ne compte pas.
+    const auto dots = bus.dots();
+    std::optional<std::uint8_t> opcode;
+    check(cpu.step(&opcode) == 1 && opcode == 0x10 &&
+          bus.dots() - dots == (doubled ? 2u : 4u), "STOP atypique un M-cycle");
+    check(cpu.state().pc == (pending ? 0x101 : 0x102) &&
+          cpu.state().stopped == !held && cpu.state().halted == (held && !pending) &&
+          !cpu.state().halt_bug && !bus.speed_switching(), "Taille et mode STOP atypique");
+    check(bus.peek(0xff04) == (held ? 1 : 0) &&
+          (bus.peek(0xff4d) & 1) == (armed ? 1 : 0) &&
+          irq.flags() == (pending ? 0xe1 : 0xe4), "DIV, KEY1 et IF STOP atypique");
+
+    if (!held) {
+        check(cpu.step() == 0 && !cpu.state().halted, "STOP réel attend JOYP malgré IRQ");
+        bus.set_buttons(1);
+    } else if (!pending) {
+        check(cpu.step() == 1 && cpu.state().halted, "STOP transformé en HALT attend IRQ");
+        irq.request(1);
+    }
+    check(cpu.step() == 1 && !cpu.state().stopped && !cpu.state().halted &&
+          cpu.state().pc == (pending ? 0x102 : 0x103) &&
+          cpu.state().b == (pending ? 1 : 0) && cpu.state().c == (pending ? 0 : 1),
+          "STOP reprise à la bonne adresse");
+}
+
 void stop_unsupported() {
     constexpr std::array<std::uint8_t, 2> program{0x10, 0x00};
     const auto rom = rom_with(program);
-    for (const bool pending_irq : {false, true}) {
-        InterruptController irq;
-        Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
-        Cpu cpu(bus, irq);
-        if (pending_irq) {
-            irq.set_enable(1);
-            irq.request(1);
-        } else {
-            bus.write_mcycle(0xff00, 0x20);
-            bus.set_buttons(1);
-        }
-        bool refused = false;
-        try {
-            static_cast<void>(cpu.step());
-        } catch (const std::runtime_error&) {
-            refused = true;
-        }
-        check(refused && !cpu.state().stopped && !bus.speed_switching(),
-              "STOP cas matériel non modélisé explicitement refusé");
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    bus.write_mcycle(0xff4d, 1);
+    irq.set_enable(1);
+    irq.request(1);
+    bool refused = false;
+    try {
+        static_cast<void>(cpu.step());
+    } catch (const std::runtime_error&) {
+        refused = true;
     }
+    check(refused && !cpu.state().stopped && !bus.speed_switching() &&
+          (bus.peek(0xff4d) & 1) != 0, "STOP KEY1 avec IRQ non modélisé explicitement refusé");
 }
 
 void speed_switch() {
@@ -771,6 +805,13 @@ int main() {
     halt_bug_cases();
     joypad_matrix();
     stop_wake();
+    for (const bool doubled : {false, true}) {
+        for (const bool pending : {false, true}) {
+            stop_atypical(doubled, false, pending, false);
+            stop_atypical(doubled, true, pending, false);
+            stop_atypical(doubled, true, pending, true);
+        }
+    }
     stop_unsupported();
     speed_switch();
     unsupported_access();

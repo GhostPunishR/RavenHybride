@@ -320,12 +320,20 @@ void Cpu::halt() noexcept {
 }
 
 void Cpu::stop() {
-    // Les variantes avec requête déjà en attente ou ligne JOYP basse
-    // ont des timings distincts et ne sont pas encore modélisées.
-    if (interrupts_.pending() != 0 || bus_.joypad_active())
-        throw std::runtime_error("STOP SM83 avec demande de réveil déjà active non implémenté");
-    // Dans le cas ordinaire, le deuxième octet est ignoré sans M-cycle CPU.
-    ++state_.pc;
+    const bool pending = interrupts_.pending() != 0;
+    // JOYP bas empêche STOP et le changement de vitesse, sans reset DIV.
+    if (bus_.joypad_active()) {
+        if (!pending) {
+            ++state_.pc;
+            state_.halted = true;
+        }
+        return;
+    }
+    // La course KEY1/IRQ nécessite un modèle de transition distinct.
+    if (pending && (bus_.peek(0xff4d) & 1) != 0)
+        throw std::runtime_error("STOP SM83 KEY1 avec IRQ en attente non implémenté");
+    // Avec IRQ en attente, STOP réel devient un opcode d'un octet.
+    if (!pending) ++state_.pc;
     state_.stopped = !bus_.begin_stop();
 }
 

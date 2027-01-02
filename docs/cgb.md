@@ -2,7 +2,7 @@
 
 Le CPU SM83 de RavenHybride est un interpréteur en cours de développement. La première tranche exécute un programme original en ROM synthétique de 32 Kio, sans boot ROM ni jeu commercial. Cette tranche ne constitue pas un émulateur CGB complet.
 
-- CPU : les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés. HALT et STOP ordinaire sont implémentés. Les variantes atypiques de STOP et les onze opcodes invalides sont refusés explicitement plutôt que de simuler un comportement non validé.
+- CPU : les 245 opcodes principaux valides (préfixe CB inclus) et les 256 opcodes CB sont décodés. HALT, STOP ordinaire et les cas atypiques déterministes sans transition KEY1 sont implémentés. La course KEY1 avec IRQ et les onze opcodes invalides sont refusés explicitement plutôt que de simuler un comportement non validé.
 - Bus : ROM fixe, 32 Kio de WRAM (8 banques de 4 Kio) avec miroir, 16 Kio de VRAM (2 banques de 8 Kio), 160 octets OAM, HRAM, IE, IF, JOYP, KEY1, VBK, SVBK, DIV/TIMA/TMA/TAC, DMA OAM/VRAM et registres des palettes CGB. Les autres régions et écritures de cartouche sont explicitement refusées.
 - Temps : un M-cycle par accès CPU et pour les opérations internes nécessaires. Le compteur de dots de base avance de quatre ou deux dots par M-cycle selon la vitesse.
 - Interruptions : priorités, EI différé, DI et entrée à une frontière d'instruction avec pile et acquittement. HALT avec IME actif/inactif, réveil et HALT bug (dont EI suivi de HALT) sont couverts. Les changements de requêtes pendant un accès restent à modéliser.
@@ -1152,3 +1152,18 @@ Le [manuel de programmation Game Boy](https://files.nekoblog.org/uploads/pdf/399
 Une régression synthétique fait déborder TIMA avant le fetch, puis monter IF pendant celui-ci. Elle couvre NOP, INC A, DI, CB, HALT et STOP, l'adresse de retour et RETI, les deux vitesses, IE masqué, IME désactivé, EI différé et une requête pendant l'opérande qui n'annule pas l'instruction. La régression échoue sur le moteur précédent et passe après correction ; revue indépendante sans blocage. Les 50 suites C++, le consommateur SDK C17 et le test CLI Python passent en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du CPU et liaison avec les objets inchangés. Les 14 sorties de la sonde ROM synthétique sont identiques à la base dans les deux configurations. Le test IRQ passe en O0 avec une pile de 1 Mio. CMake indisponible localement ; CI de cette tranche à confirmer.
 
 La CI de l'arbitrage précédent (53197042537) est verte sur Linux, Windows et Android (compilation) ; macOS reste à confirmer. Prochaine tranche : cas atypiques STOP, interactions DMA et vérification ROM externe autorisée. Aucune validation sur machine physique ni ROM publique externe à ce stade.
+
+## STOP atypique, JOYP et IRQ (phase 2)
+
+Le [diagramme STOP de Lior Halphon dans Pan Docs](https://github.com/gbdev/pandocs/blob/master/src/imgs/stop_diagram.svg) distingue les états selon les lignes JOYP, KEY1 et IE & IF. L'interpréteur applique les branches déterministes suivantes, après le fetch principal, en un M-cycle hors blocages DMA :
+
+- JOYP sélectionné bas, aucune IRQ activée : deux octets, entrée en HALT, pas de reset DIV.
+- JOYP sélectionné bas, IRQ activée en attente : un octet, CPU actif, pas de reset DIV.
+- Dans les deux cas JOYP bas, KEY1 reste armé s'il l'était, aucune transition de vitesse.
+- JOYP haut, KEY1 non armé : STOP réel et reset DIV ; deux octets si aucune IRQ activée, un octet sinon. Le réveil reste contrôlé par JOYP.
+
+Une IRQ masquée ne change pas la longueur de STOP. L'arbitrage IME du fetch précédent reste prioritaire ; le padding ignoré ne consomme aucun M-cycle supplémentaire. KEY1 armé sans IRQ et sans JOYP actif conserve la transition ordinaire. KEY1 armé avec IRQ et JOYP haut reste explicitement refusé : le diagramme distingue une transition sans attente et un glitch dépendant d'IME, dont les timings ne sont pas établis dans ce moteur. Aucun nouveau format d'état ni interface publique.
+
+Les douze combinaisons testées dans les deux vitesses vérifient le mode, PC, DIV, KEY1, IF, le traceur d'opcode et la reprise sur l'octet correct. L'ancien CPU refuse ces cas ; le nouveau passe. La revue indépendante ne relève aucun blocage. Les 50 suites C++, le consommateur SDK C17 et le test CLI Python passent en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du CPU et liaison avec les objets inchangés. Les 14 sorties de la sonde ROM sont identiques à la base dans les deux configurations. La suite CPU passe aussi en O0 avec une pile de 1 Mio. CMake indisponible localement, CI de cette tranche à confirmer. La CI du fetch IRQ (53197689588) est verte sur Linux, Windows, macOS et Android (compilation).
+
+Les timings précis au T-cycle, la transition atypique KEY1, le délai de réveil physique et les effets LCD pendant STOP ne sont pas validés. Aucune ROM publique externe ni machine physique testée. Prochaine tranche : évaluer la transition KEY1 avec IRQ à partir de mesures, puis interactions CPU/DMA et validation ROM externe.
