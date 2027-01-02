@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 
@@ -137,6 +138,89 @@ void gdma_cpu_stall() {
     }
 }
 
+void gdma_video_access(bool doubled, unsigned start_dot) {
+    Rom rom{};
+    rom[0x100] = 0x04; // INC B : seulement après la fin du transfert.
+    for (unsigned i = 0; i < 32; ++i) rom[0x200 + i] = static_cast<std::uint8_t>(i + 1);
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    if (doubled) enter_double_speed(bus);
+    bus.write_mcycle(0xff4f, 1);
+    for (unsigned i = 0; i < 32; ++i)
+        bus.write_mcycle(static_cast<std::uint16_t>(0x8000 + i), 0xa5);
+    set_vdma(bus, 0x200, 0x8000);
+    bus.write_mcycle(0xff40, 0x80);
+    const auto lcd_start = bus.dots();
+    const unsigned dots_per_cycle = doubled ? 2u : 4u;
+    tick(bus, start_dot / dots_per_cycle - 1);
+    bus.write_mcycle(0xff55, 0);
+    check(bus.dots() - lcd_start == start_dot && bus.general_dma_blocked(),
+          "GDMA armé au dot voulu");
+    std::optional<std::uint8_t> opcode = 0x04;
+    for (unsigned i = 0; i < 32 / dots_per_cycle; ++i)
+        check(cpu.step(&opcode) == 1 && !opcode && cpu.state().pc == 0x100 &&
+              cpu.state().b == 0, "GDMA suspend CPU même si écriture VRAM refusée");
+    check(bus.dots() - lcd_start == start_dot + 32 &&
+          !bus.dma_blocked() && bus.peek(0xff55) == 0xff, "GDMA durée et compteur inchangés");
+
+    for (unsigned i = 0; i < 16; ++i) {
+        // Le bus écrit aux dots impairs du bloc, avant l'avancement LCD.
+        // Sans OBJ ni défilement, le mode 3 couvre les dots 80 à 251.
+        const unsigned write_dot = start_dot + 2 * i + 1;
+        const bool blocked = write_dot >= 80 && write_dot < 252;
+        check(bus.peek(static_cast<std::uint16_t>(0x8000 + i)) == (blocked ? 0xa5 : i + 1),
+              "GDMA respecte le mode PPU au dot de chaque écriture");
+    }
+    check(cpu.step(&opcode) == 1 && opcode == 0x04 && cpu.state().b == 1,
+          "CPU reprend après le GDMA");
+    // Les adresses ont avancé même lorsque les écritures ont échoué.
+    bus.write_mcycle(0xff40, 0);
+    bus.write_mcycle(0xff55, 0);
+    tick(bus, 32 / dots_per_cycle);
+    for (unsigned i = 0; i < 16; ++i)
+        check(bus.peek(static_cast<std::uint16_t>(0x8010 + i)) == 17 + i,
+              "GDMA poursuit aux adresses suivantes");
+    bus.write_mcycle(0xff4f, 0);
+    check(bus.peek(0x8000) == 0 && bus.peek(0x8010) == 0, "GDMA autre banque intacte");
+}
+
+void gdma_irq_during_block(bool doubled) {
+    Rom rom{};
+    constexpr std::array<std::uint8_t, 6> program{0x31, 0xfe, 0xff, 0xfb, 0x00, 0x04};
+    for (std::size_t i = 0; i < program.size(); ++i) rom[0x100 + i] = program[i];
+    rom[0x50] = 0xd9; // RETI
+    InterruptController irq;
+    Bus bus(rom, irq, Cartridge::ImageKind::synthetic);
+    Cpu cpu(bus, irq);
+    if (doubled) enter_double_speed(bus);
+    check(cpu.step() == 3 && cpu.step() == 1 && cpu.step() == 1 && cpu.state().ime,
+          "Préparation IME et pile GDMA");
+    set_vdma(bus, 0x200, 0x8000);
+    bus.write_mcycle(0xff40, 0x80);
+    tick(bus, 96 / (doubled ? 2u : 4u) - 1);
+    bus.write_mcycle(0xff55, 0);
+    std::array<std::uint8_t, Bus::clock_snapshot_size> clock{};
+    check(bus.export_clock_state(clock), "Export horloges GDMA");
+    clock[21] = 12; clock[22] = 0; clock[23] = 0xff;
+    clock[24] = 0x42; clock[25] = 5; clock[26] = 0;
+    check(bus.import_clock_state(clock), "Préparation overflow TIMA durant GDMA");
+    irq.set_enable(4);
+    irq.set_flags(0);
+    std::optional<std::uint8_t> opcode = 0x04;
+    check(cpu.step(&opcode) == 1 && !opcode && irq.pending() == 0, "Overflow pendant GDMA");
+    while (bus.dma_blocked()) {
+        check(cpu.step(&opcode) == 1 && !opcode && irq.pending() == 4 &&
+              cpu.state().pc == 0x105 && cpu.state().sp == 0xfffe && cpu.state().ime,
+              "IRQ demandée mais non servie durant GDMA");
+    }
+    check(cpu.step(&opcode) == 5 && !opcode && cpu.state().pc == 0x50 &&
+          bus.peek(0xfffc) == 5 && bus.peek(0xfffd) == 1 && irq.pending() == 0,
+          "GDMA terminé, IRQ servie avant opcode");
+    check(cpu.step() == 4 && cpu.state().pc == 0x105 &&
+          cpu.step() == 1 && cpu.state().b == 1, "RETI puis reprise CPU");
+}
+
 void hdma_blocks() {
     const Rom rom{};
     InterruptController irq;
@@ -235,6 +319,11 @@ int main() {
     oam_copy();
     oam_restart_and_sources();
     gdma_cpu_stall();
+    for (bool doubled : {false, true}) {
+        for (const unsigned start_dot : {8u, 72u, 96u, 240u})
+            gdma_video_access(doubled, start_dot);
+        gdma_irq_during_block(doubled);
+    }
     hdma_blocks();
     hdma_halt();
     hdma_internal_cpu_cycles();

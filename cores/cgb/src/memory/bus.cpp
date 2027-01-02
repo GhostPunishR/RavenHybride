@@ -278,7 +278,11 @@ void Bus::tick_video(unsigned dots, bool halted) {
     for (unsigned elapsed = 0; elapsed < dots; ++elapsed) {
         if (!halted || general_dma_blocked()) {
             vram_dma_.tick_dot([this](std::uint16_t address) { return peek(address); },
-                [this](unsigned offset, std::uint8_t value) { vram_[vbk_][offset] = value; });
+                [this](unsigned offset, std::uint8_t value) {
+                    // GDMA poursuit son transfert même si le PPU interdit l'écriture VRAM.
+                    if (!general_dma_blocked() || lcd_.mode() != Lcd::Mode::drawing)
+                        vram_[vbk_][offset] = value;
+                });
         }
         const auto previous_mode = lcd_.mode();
         if (previous_mode == Lcd::Mode::oam && (lcd_.dot() & 1u) != 0) {
