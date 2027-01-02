@@ -116,3 +116,11 @@ Chaque dossier possède une responsabilité unique, un nom fonctionnel et un con
 - Ne pas ajouter de dépendance majeure, changer la licence, casser une interface publique ou modifier un format persistant sans décision explicite et documentée.
 - Respecter les modifications existantes. Ne pas effectuer de nettoyage destructif, de réécriture d'historique ou de publication non demandée.
 - La CI, les outils de build, les scripts et les fichiers de configuration seront établis pendant la phase 0. Ne pas prétendre qu'ils existent tant qu'ils ne sont pas créés et testés.
+
+## 9. README gelé
+
+- README.md à la racine est gelé. Ne jamais le modifier, le régénérer, le reformater ni le supprimer dans le cadre d'une tâche de développement, de maintenance, de documentation ou de mise à jour des dépendances.
+- Préserver intégralement sa présentation, le logo CorvusSoftware, les badges, leurs versions, couleurs, liens et ordre. Aucune synchronisation automatique des badges ou du README.
+- Documenter les évolutions techniques, la compatibilité, les commandes, les versions et l'avancement dans docs/, ROADMAP.md et les manifests appropriés.
+- Seule une demande explicite du propriétaire visant précisément README.md autorise une modification, limitée au périmètre demandé. Une demande générale de documentation ou de développement ne constitue pas cette autorisation.
+- Avant chaque commit, vérifier que le diff ne contient aucune modification non autorisée du README. Préserver toute modification déjà effectuée par l'utilisateur.
