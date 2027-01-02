@@ -79,3 +79,27 @@ Baseline moteur : commit 47699558cf7b0d18a3fa011c02a40ac00cb068cb, profil CGB po
 Tests synthétiques du CLI : signature valide, absence d'état en cours, signature partielle, RAM absente, codes de succès et d'échec, budget, STOP, erreur et exclusivité des protocoles. Les 14 sorties historiques sont identiques à la baseline dans les deux configurations. Revue indépendante sans défaut bloquant. La validation externe reste partielle.
 
 Les 52 vérifications locales passent en strict et sous ASan/UBSan, avec sonde recompilée et binaires moteur/tests inchangés réutilisés. Contrôle typographique et git diff --check réussis. CI de cette tranche à confirmer ; les 12 tests externes restent sans verdict.
+
+
+### Résultats après traitement des accès CGB
+
+Baseline de reprise : 5cf334c9593a0b542ea8d23869f6bbdced16adc0. La correction FF47-FF49 permet à neuf ROM de réussir. Les ROM 01, 08 et 11 s'arrêtent alors sur l'écriture FF27 non implémentée, après respectivement 182565, 195420 et 185553 appels. Le traitement de la plage inutilisée FF27-FF2F lève ce second obstacle.
+
+Les 12 ROM individuelles donnent `status=test_pass` et `blargg_code=0` avec le même budget et le même profil post-boot, en compilation stricte et sous ASan/UBSan (sorties complètes identiques). Nombre d'appels de la sonde :
+
+| ROM | Appels |
+| --- | ---: |
+| 01 | 418163 |
+| 02 | 3944265 |
+| 03 | 7018132 |
+| 04 | 538925 |
+| 05 | 517666 |
+| 06 | 404368 |
+| 07 | 269550 |
+| 08 | 1047230 |
+| 09 | 291300 |
+| 10 | 1972341 |
+| 11 | 402234 |
+| 12 | 208476 |
+
+Les deux régressions synthétiques échouent sur leur baseline respective et passent après correction ; comparaison de l'état complet et de la cadence, aux deux vitesses. Les 50 suites C++, le SDK C17 et le CLI Python passent en GCC 14.2 C++26 strict et ASan/UBSan (detect_leaks=0), après recompilation du bus, de l'APU et du SDK, avec réutilisation des objets moteur inchangés. Les tests palette et APU passent également en O0 avec une pile de 1 Mio (moteur lié en O2). CMake indisponible localement, CI multiplateforme à confirmer. Revue indépendante sans défaut bloquant. Aucun changement de format d'état ni d'ABI. Les résultats Blargg ne couvrent pas l'ensemble de la fidélité audio, ni la précision sur machine physique, ni les autres périphériques.

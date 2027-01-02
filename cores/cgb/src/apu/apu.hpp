@@ -18,7 +18,7 @@ public:
     void initialize_post_boot() noexcept;
 
     [[nodiscard]] static constexpr bool handles(std::uint16_t address) noexcept {
-        return (address >= 0xff10 && address <= 0xff26) ||
+        return (address >= 0xff10 && address <= 0xff2f) ||
                WaveChannel::ram_address(address) || address == 0xff76 || address == 0xff77;
     }
     [[nodiscard]] std::uint8_t read(std::uint16_t address) const noexcept;

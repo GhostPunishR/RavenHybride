@@ -45,7 +45,7 @@ std::uint8_t Apu::read(std::uint16_t address) const noexcept {
                                                 (noise_.active() ? 8u : 0u));
     case 0xff76: return static_cast<std::uint8_t>(pulse1_.output() | (pulse2_.output() << 4u));
     case 0xff77: return static_cast<std::uint8_t>(wave_.output() | (noise_.output() << 4u));
-    default: return 0xff; // FF15 et FF1F sont inutilisés.
+    default: return 0xff; // FF15, FF1F et FF27-FF2F sont inutilisés.
     }
 }
 
@@ -83,7 +83,7 @@ void Apu::write(std::uint16_t address, std::uint8_t value, bool divider_high) no
     switch (address) {
     case 0xff24: nr50_ = value; break;
     case 0xff25: nr51_ = value; break;
-    default: break; // FF15/FF1F inutilisés, PCM12 et PCM34 en lecture seule.
+    default: break; // FF15, FF1F et FF27-FF2F inutilisés, PCM12 et PCM34 en lecture seule.
     }
 }
 
