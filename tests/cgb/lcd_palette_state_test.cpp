@@ -7,7 +7,7 @@
 #include <span>
 #include <string_view>
 
-using namespace ravenhybride::cgb;
+using namespace corvuscore::cgb;
 
 namespace {
 using LcdState = std::array<std::uint8_t,Lcd::snapshot_size>;

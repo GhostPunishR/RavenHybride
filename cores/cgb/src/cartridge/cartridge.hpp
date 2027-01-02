@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Cartridge {
 public:
@@ -61,4 +61,4 @@ private:
     std::uint64_t rom_fingerprint_{14695981039346656037ull};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

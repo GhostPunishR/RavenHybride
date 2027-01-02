@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 std::size_t WaveChannel::ram_index(std::uint16_t address) const noexcept {
     // Pendant la lecture CGB, CH3 impose l'octet adressé par le CPU.
@@ -124,4 +124,4 @@ bool WaveChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

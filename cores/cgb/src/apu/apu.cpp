@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr auto pulse_register(std::uint16_t address, std::uint16_t base) noexcept {
@@ -227,4 +227,4 @@ bool Apu::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

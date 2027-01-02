@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Balayage de référence avec fin du mode 3 lorsque le dernier pixel est produit.
 class Lcd {
@@ -133,4 +133,4 @@ private:
     bool stat_line_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

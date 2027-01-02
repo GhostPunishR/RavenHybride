@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 void ObjFetcher::reset_line() noexcept {
     rows_.fill({});
@@ -197,4 +197,4 @@ bool ObjFetcher::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

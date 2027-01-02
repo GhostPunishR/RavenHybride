@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // CH3 natif CGB : 32 échantillons de quatre bits, sans enveloppe.
 class WaveChannel {
@@ -42,4 +42,4 @@ private:
     bool active_{}, dac_enabled_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

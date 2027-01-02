@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Horloge de référence alimentée uniquement par les dots émulés.
 class Rtc {
@@ -111,4 +111,4 @@ private:
     bool latch_armed_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-using namespace ravenhybride::cgb;
+using namespace corvuscore::cgb;
 
 namespace {
 using State = std::vector<std::uint8_t>;

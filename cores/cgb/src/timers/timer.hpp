@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Le bus ne réalise actuellement ses accès qu'aux frontières de M-cycle.
 class Timer {
@@ -106,4 +106,4 @@ private:
     bool reload_cycle_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

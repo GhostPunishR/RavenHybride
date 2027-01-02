@@ -1,4 +1,4 @@
-# RavenHybride
+# CorvusCore
 
 Moteur d'émulation hybride et multilangage en cours de conception.
 

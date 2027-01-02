@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Une banque de 8 palettes, 4 couleurs RGB555 little-endian par palette.
 class PaletteRam {
@@ -50,4 +50,4 @@ private:
     std::uint8_t index_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

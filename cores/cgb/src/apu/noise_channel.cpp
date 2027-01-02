@@ -1,6 +1,6 @@
 #include "apu/noise_channel.hpp"
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 std::uint8_t NoiseChannel::read(std::uint16_t address) const noexcept {
     switch (address) {
@@ -104,4 +104,4 @@ bool NoiseChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

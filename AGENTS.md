@@ -1,18 +1,18 @@
-# AGENTS.md - RavenHybride
+# AGENTS.md - CorvusCore
 
 Ces règles s'appliquent à l'ensemble du dépôt et à tous les agents et contributeurs. Lire aussi [ROADMAP.md](ROADMAP.md) avant de commencer une phase. Les phases sont des objectifs, pas des fonctionnalités déjà implémentées.
 
 ## 1. Identité du projet
 
-- RavenHybride est un nouveau moteur d'émulation hybride, multilangage, déterministe et multiplateforme.
-- Le code original de RavenHybride est placé sous GNU Affero General Public License version 3 (AGPL v3). Le texte intégral est dans [LICENSE](LICENSE). Conserver les licences et mentions d'attribution des composants tiers autorisés.
-- Concevoir RavenHybride sur une base neuve : dépôt indépendant, nouveau runtime et nouvelle architecture hybride. Il ne s'agit pas d'un fork ni d'un simple renommage de RavenCore.
+- CorvusCore est un nouveau moteur d'émulation hybride, multilangage, déterministe et multiplateforme.
+- Le code original de CorvusCore est placé sous GNU Affero General Public License version 3 (AGPL v3). Le texte intégral est dans [LICENSE](LICENSE). Conserver les licences et mentions d'attribution des composants tiers autorisés.
+- Concevoir CorvusCore sur une base neuve : dépôt indépendant, nouveau runtime et nouvelle architecture hybride. Il ne s'agit pas d'un fork ni d'un simple renommage de RavenCore.
 - Réutiliser, adapter ou réécrire sélectivement le code original de RavenCore lorsque cela fait gagner du temps et préserve la qualité. Ne pas réinventer une opération matérielle déjà vérifiée sans raison.
 - Avant chaque reprise, vérifier que le composant répond à un besoin de la phase active, que ses contrats sont compatibles avec la nouvelle architecture et que les droits, la licence et les attributions permettent sa réutilisation. La licence du projet est AGPL v3. Vérifier la provenance et les conditions propres à chaque composant avant de l'importer.
 - Revoir le code repris : conserver les parties utiles, simplifier les dépendances, adapter les interfaces et les timings au nouveau moteur. Une fonction indépendante peut rester identique si elle est adaptée et validée. Ne pas recopier des cœurs complets ou l'ancienne architecture en bloc.
-- Documenter sobrement la provenance d'une reprise (chemin et commit de RavenCore), son adaptation et les tests associés dans le commit ou la documentation pertinente. Conserver les mentions de licence requises. Une logique validée dans RavenCore doit être testée à nouveau dans RavenHybride.
+- Documenter sobrement la provenance d'une reprise (chemin et commit de RavenCore), son adaptation et les tests associés dans le commit ou la documentation pertinente. Conserver les mentions de licence requises. Une logique validée dans RavenCore doit être testée à nouveau dans CorvusCore.
 - Ne pas copier, porter, traduire ou adapter le code, les tables ou les données d'un autre émulateur. Cette autorisation de réutilisation concerne uniquement le code original de RavenCore pour lequel les droits nécessaires sont établis.
-- RavenCore reste un projet indépendant. Ne pas le modifier depuis une tâche RavenHybride.
+- RavenCore reste un projet indépendant. Ne pas le modifier depuis une tâche CorvusCore.
 - Fonder les implémentations sur des spécifications matérielles publiques et des mesures reproductibles. Documenter les sources, les hypothèses et les limites.
 - Ne pas inclure de ROM commerciale, BIOS, firmware propriétaire, clé, secret ou donnée confidentielle. Créer les programmes synthétiques nécessaires aux tests et ne jamais incorporer le code ou les données d'une suite de tests externe.
 
@@ -85,10 +85,10 @@ Chaque dossier possède une responsabilité unique, un nom fonctionnel et un con
 ## 6. Conventions de style
 
 - Identifiants en anglais, documentation et commentaires explicatifs en français clair lorsque le contexte s'y prête.
-- Nom du package Cargo principal : RavenHybride. Nom d'exécutable Rust : ravenhybride. Ne pas ajouter de numéro ou de nom de phase aux packages Cargo ; un package distinct n'est créé que pour une responsabilité réelle.
+- Nom du package Cargo principal : CorvusCore. Nom d'exécutable Rust : corvuscore. Ne pas ajouter de numéro ou de nom de phase aux packages Cargo ; un package distinct n'est créé que pour une responsabilité réelle.
 - Commenter les raisons matérielles, les invariants et les décisions non évidentes, pas les instructions triviales.
 - Tirets longs interdits : ne jamais introduire les caractères Unicode U+2013 (demi-cadratin) et U+2014 (cadratin). Utiliser exclusivement le trait d'union ASCII U+002D, ou reformuler.
-- Cette interdiction s'applique aux sources, commentaires, messages, documentation, noms de branches et messages de commit produits pour RavenHybride. Ne pas altérer un fichier tiers authentique pour lui imposer ce style.
+- Cette interdiction s'applique aux sources, commentaires, messages, documentation, noms de branches et messages de commit produits pour CorvusCore. Ne pas altérer un fichier tiers authentique pour lui imposer ce style.
 - Vérifier les textes modifiés avant livraison. Ne pas introduire de remplissage, de texte redondant ni de commentaires générés sans utilité.
 
 ## 7. Tests, performance et sécurité

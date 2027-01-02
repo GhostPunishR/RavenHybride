@@ -8,7 +8,7 @@
 #include <span>
 #include <optional>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Recherche sélectionnée en mode 2, fetch par X et FIFO OBJ indépendante.
 class ObjFetcher {
@@ -50,4 +50,4 @@ private:
     bool previous_window_{}, busy_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

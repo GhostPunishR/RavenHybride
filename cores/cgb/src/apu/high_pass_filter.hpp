@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Niveaux filtrés en unités DAC avec 24 bits fractionnaires.
 struct FilteredStereoLevel {
@@ -75,4 +75,4 @@ private:
     FilteredStereoLevel charge_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

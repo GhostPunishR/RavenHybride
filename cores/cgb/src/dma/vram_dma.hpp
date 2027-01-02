@@ -6,7 +6,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Le bus fournit les octets source et destination. Un octet tous les deux dots.
 class VramDma {
@@ -127,4 +127,4 @@ private:
     bool byte_halfway_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

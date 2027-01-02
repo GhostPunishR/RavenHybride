@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "RavenHybride"
+name = "CorvusCore"
 version = "0.1.0"

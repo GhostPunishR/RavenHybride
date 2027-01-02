@@ -5,7 +5,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class OamDma {
 public:
@@ -95,4 +95,4 @@ private:
     bool active_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

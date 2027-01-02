@@ -11,7 +11,7 @@
 #include <system_error>
 #include <vector>
 
-using namespace ravenhybride::cgb;
+using namespace corvuscore::cgb;
 
 namespace {
 using Rom = std::vector<std::uint8_t>;

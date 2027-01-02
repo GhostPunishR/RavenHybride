@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class InterruptController {
 public:
@@ -40,4 +40,4 @@ private:
     std::uint8_t flags_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

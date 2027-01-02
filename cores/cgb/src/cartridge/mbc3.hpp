@@ -7,7 +7,7 @@
 #include <optional>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // MBC3 standard, horloge présente uniquement pour les cartouches TIMER.
 class Mbc3 {
@@ -75,4 +75,4 @@ private:
     bool ram_enabled_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

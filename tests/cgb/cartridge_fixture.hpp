@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace ravenhybride::cgb::test {
+namespace corvuscore::cgb::test {
 
 using Rom = std::vector<std::uint8_t>;
 
@@ -28,4 +28,4 @@ inline Rom banked_rom(unsigned code, std::uint8_t type, std::uint8_t ram_code) {
     return rom;
 }
 
-} // namespace ravenhybride::cgb::test
+} // namespace corvuscore::cgb::test

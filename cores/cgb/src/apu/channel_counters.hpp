@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Longueur commune aux quatre canaux, cadencée par DIV-APU.
 // Le canal choisit la recharge (64 ou 256) et interprète l'expiration.
@@ -114,4 +114,4 @@ private:
     unsigned timer_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

@@ -1,6 +1,6 @@
 #include "machine/machine.hpp"
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr std::size_t bus_offset = 1 + Cpu::snapshot_size;
@@ -29,4 +29,4 @@ bool Machine::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return cpu_.import_state(cpu);
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

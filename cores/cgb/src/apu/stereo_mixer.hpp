@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Niveaux instantanés avant filtrage, en unités de DAC de référence.
 // Chaque DAC va de -15 à +15 ; quatre DAC et un gain de huit donnent [-480, 480].
@@ -39,4 +39,4 @@ struct DacInput {
             static_cast<std::int16_t>(right * right_gain)};
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

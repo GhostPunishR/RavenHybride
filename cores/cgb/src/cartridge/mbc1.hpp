@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Registres du MBC1 standard. Les lignes d'adresse non câblées sont ignorées.
 class Mbc1 {
@@ -53,4 +53,4 @@ private:
     bool advanced_{}, ram_enabled_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

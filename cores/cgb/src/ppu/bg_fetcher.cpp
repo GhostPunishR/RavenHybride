@@ -1,6 +1,6 @@
 #include "ppu/bg_fetcher.hpp"
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 bool BgFetcher::export_state(std::span<std::uint8_t> bytes) const noexcept {
     if (bytes.size() != snapshot_size) return false;
@@ -104,4 +104,4 @@ void BgFetcher::tick(const Vram& vram, unsigned map, unsigned x, unsigned y, boo
     }
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

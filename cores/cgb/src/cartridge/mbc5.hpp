@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Mbc5 {
 public:
@@ -54,4 +54,4 @@ private:
     bool has_rumble_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

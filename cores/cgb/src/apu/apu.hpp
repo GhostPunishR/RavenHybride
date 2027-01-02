@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Apu {
 public:
@@ -80,4 +80,4 @@ private:
     bool powered_{}, skip_edge_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

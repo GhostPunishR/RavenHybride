@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Joypad {
 public:
@@ -78,4 +78,4 @@ private:
     bool wake_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

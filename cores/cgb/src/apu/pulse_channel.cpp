@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr unsigned timer_pace(unsigned pace) noexcept { return pace == 0 ? 8u : pace; }
@@ -178,4 +178,4 @@ bool PulseChannel::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

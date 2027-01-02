@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <type_traits>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr std::size_t rom_bank_size = 0x4000;
@@ -220,4 +220,4 @@ bool Cartridge::import_state(std::span<const std::uint8_t> bytes) noexcept {
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

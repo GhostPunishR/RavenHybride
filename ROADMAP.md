@@ -1,4 +1,4 @@
-# Feuille de route RavenHybride
+# Feuille de route CorvusCore
 
 ## Objectif
 
@@ -12,7 +12,7 @@ La Game Boy Color (CGB) est le premier cœur à développer après la phase 0. L
 
 ## Phase 0 - Toolchain et preuves minimales
 
-Socle validé sur les quatre cibles par la [CI 52035499732](https://github.com/GhostPunishR/RavenHybride/actions/runs/52035499732), après le renommage Cargo et l'ajout du contrôle de version des compilateurs. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. Linux, Windows et macOS ARM64 exécutent la preuve ABI C/Rust et le test CGB. Android ARM64 compile et lie la preuve ABI et compile la bibliothèque CGB. L'exécution sur appareil Android reste à vérifier.
+Socle validé sur les quatre cibles par la [CI 52035499732](https://github.com/CorvusSoftware/CorvusCore/actions/runs/52035499732), après le renommage Cargo et l'ajout du contrôle de version des compilateurs. Voir [phase0.md](docs/phase0.md) pour les commandes, les versions sélectionnées et la matrice des preuves. Linux, Windows et macOS ARM64 exécutent la preuve ABI C/Rust et le test CGB. Android ARM64 compile et lie la preuve ABI et compile la bibliothèque CGB. L'exécution sur appareil Android reste à vérifier.
 
 - [x] Choisir les versions de CMake, Ninja, des compilateurs C++ et de Rust après vérification ; les versions CMake, Ninja, Rust et NDK sont épinglées. Les versions exactes des compilateurs CI observées sont consignées, et un contrôle de version a été ajouté pour détecter les écarts. Le contrôle est validé sur les quatre jobs de la CI 52035499732.
 - [x] Construire une petite preuve C++26 et un échange C++/Rust via ABI C. Pas de framework d'émulation à ce stade.
@@ -26,7 +26,7 @@ Sortie : preuve compilée et testée sur les cibles déclarées, matrice des fon
 
 ## Phase 1 - Première tranche verticale CGB
 
-Validée. [Première tranche CGB](docs/cgb.md) : le programme synthétique et ses tests passent localement avec GCC 14.2.0, y compris ASan et UBSan sans LeakSanitizer (restriction de l'environnement). La [CI 52035499732](https://github.com/GhostPunishR/RavenHybride/actions/runs/52035499732) confirme les deux tests CTest sur Linux, Windows et macOS ARM64, ainsi que la compilation de la bibliothèque CGB sur Android ARM64. Le runtime commun n'est pas créé par anticipation ; le bus et l'horloge de cette tranche restent dans le cœur CGB.
+Validée. [Première tranche CGB](docs/cgb.md) : le programme synthétique et ses tests passent localement avec GCC 14.2.0, y compris ASan et UBSan sans LeakSanitizer (restriction de l'environnement). La [CI 52035499732](https://github.com/CorvusSoftware/CorvusCore/actions/runs/52035499732) confirme les deux tests CTest sur Linux, Windows et macOS ARM64, ainsi que la compilation de la bibliothèque CGB sur Android ARM64. Le runtime commun n'est pas créé par anticipation ; le bus et l'horloge de cette tranche restent dans le cœur CGB.
 
 - [x] Établir uniquement le runtime nécessaire à une petite machine de test CGB : état du SM83, bus mémoire et horloge en cycles.
 - [x] Implémenter les instructions SM83 et CB nécessaires à un premier programme synthétique. Examiner les opérations déjà validées dans RavenCore, puis reprendre celles qui conviennent au nouveau modèle.
@@ -34,7 +34,7 @@ Validée. [Première tranche CGB](docs/cgb.md) : le programme synthétique et se
 - [x] Ajouter un point de contrôle déterministe et un premier test de réexécution.
 - [x] Examiner le besoin d'une interface C minimale : le test d'intégration appelle directement le cœur C++, aucune nouvelle ABI C n'est nécessaire.
 
-Sortie : un programme synthétique CGB écrit pour RavenHybride s'exécute avec les registres, la mémoire et le nombre de cycles attendus. Aucun moteur générique spéculatif.
+Sortie : un programme synthétique CGB écrit pour CorvusCore s'exécute avec les registres, la mémoire et le nombre de cycles attendus. Aucun moteur générique spéculatif.
 
 ## Phase 2 - Cœur CGB de référence
 
@@ -121,7 +121,7 @@ Sortie : version publiable avec les fonctionnalités réellement testées. Ne pa
 
 - L'ordre est une proposition initiale. Il peut être ajusté après mesure ou décision du mainteneur.
 - Prioriser un petit incrément fonctionnel. Créer les composants et dossiers uniquement lorsqu'un besoin existe.
-- Avant chaque implémentation matérielle, examiner les composants correspondants de RavenCore lorsque cela peut éviter du travail inutile. Reprendre uniquement le nécessaire, adapter et valider à nouveau. Le nouveau runtime, le JIT et les interfaces hybrides restent conçus pour RavenHybride.
+- Avant chaque implémentation matérielle, examiner les composants correspondants de RavenCore lorsque cela peut éviter du travail inutile. Reprendre uniquement le nécessaire, adapter et valider à nouveau. Le nouveau runtime, le JIT et les interfaces hybrides restent conçus pour CorvusCore.
 - Une phase peut être divisée en plusieurs commits vérifiables. Pas de génération massive, ni de remplacement du modèle de référence par un backend non validé.
 - Aucun gain de FPS, de compatibilité ou de prise en charge C++26 n'est promis sans tests.
 - La phase 2 est l'étape active après validation des phases 0 et 1. Chaque case reste non cochée tant que sa preuve n'est pas disponible.

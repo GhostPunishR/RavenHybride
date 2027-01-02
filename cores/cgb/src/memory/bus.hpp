@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Carte minimale CGB. Chaque accès CPU consomme un M-cycle, soit quatre
 // dots à vitesse normale ou deux à double vitesse. Les régions non implémentées sont refusées.
@@ -222,4 +222,4 @@ private:
     bool speed_armed_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

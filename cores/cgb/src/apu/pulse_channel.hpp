@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Générateur carré commun à CH1 et CH2 natifs CGB ; le sweep appartient à CH1.
 class PulseChannel {
@@ -45,4 +45,4 @@ private:
     bool first_sample_{true}, has_sweep_;
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

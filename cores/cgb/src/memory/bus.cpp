@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr std::size_t irq_offset = 10;
@@ -480,4 +480,4 @@ void Bus::advance_speed_switch() {
     if (--switch_remaining_ == 0) double_speed_ = !double_speed_;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

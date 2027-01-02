@@ -1,4 +1,4 @@
-add_library(raven_cgb STATIC
+add_library(corvus_cgb STATIC
     src/cartridge/cartridge.cpp
     src/cpu/cpu.cpp
     src/machine/machine.cpp
@@ -11,4 +11,4 @@ add_library(raven_cgb STATIC
     src/apu/wave_channel.cpp
     src/apu/noise_channel.cpp
 )
-target_include_directories(raven_cgb PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+target_include_directories(corvus_cgb PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Une ligne de tuile est lue en trois étapes, puis poussée dans la FIFO BG.
 class BgFetcher {
@@ -39,4 +39,4 @@ private:
     Stage stage_{Stage::tile};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

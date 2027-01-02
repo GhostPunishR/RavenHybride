@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-using namespace ravenhybride::cgb;
+using namespace corvuscore::cgb;
 
 namespace {
 using Rom = std::array<std::uint8_t, Bus::rom_size>;

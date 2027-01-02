@@ -8,7 +8,7 @@
 #include <optional>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 struct CpuState {
     std::uint8_t a{}, f{}, b{}, c{}, d{}, e{}, h{}, l{};
@@ -78,4 +78,4 @@ private:
     CpuState state_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

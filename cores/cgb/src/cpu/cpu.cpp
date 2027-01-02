@@ -3,7 +3,7 @@
 #include <bit>
 #include <stdexcept>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 namespace {
 constexpr std::uint8_t zero_flag = 0x80;
@@ -507,4 +507,4 @@ void Cpu::service_interrupt() {
     state_.pc = static_cast<std::uint16_t>(0x40 + index * 8);
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

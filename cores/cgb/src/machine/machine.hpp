@@ -2,7 +2,7 @@
 
 #include "cpu/cpu.hpp"
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Une machine CGB possède le contrôleur IRQ partagé, le bus et le CPU.
 class Machine {
@@ -35,4 +35,4 @@ private:
     Cpu cpu_;
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

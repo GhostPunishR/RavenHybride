@@ -6,7 +6,7 @@
 #include <iostream>
 #include <string_view>
 
-using namespace ravenhybride::cgb;
+using namespace corvuscore::cgb;
 
 namespace {
 using Use = ObjFetcher::BusUse;

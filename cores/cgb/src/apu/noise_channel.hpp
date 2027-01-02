@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // CH4 natif CGB : générateur déterministe de bruit à LFSR.
 class NoiseChannel {
@@ -38,4 +38,4 @@ private:
     bool active_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

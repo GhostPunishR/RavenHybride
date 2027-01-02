@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Mbc2 {
 public:
@@ -67,4 +67,4 @@ private:
     bool ram_enabled_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

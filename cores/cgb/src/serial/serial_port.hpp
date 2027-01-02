@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 // Port CGB natif, sans câble connecté à l'horloge interne.
 class SerialPort {
@@ -68,4 +68,4 @@ private:
     std::uint8_t remaining_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

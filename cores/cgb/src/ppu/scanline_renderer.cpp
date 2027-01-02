@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 std::uint8_t ScanlineRenderer::read(std::uint16_t address) const noexcept {
     switch (address) {
@@ -235,4 +235,4 @@ bool ScanlineRenderer::import_state(std::span<const std::uint8_t> bytes) noexcep
     return true;
 }
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

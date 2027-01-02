@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class Lcd;
 
@@ -67,4 +67,4 @@ private:
     bool window_y_match_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb

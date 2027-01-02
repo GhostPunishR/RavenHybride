@@ -17,20 +17,20 @@ static_assert(std::rotl(std::uint32_t{0x12345678}, 8) == 0x34567812,
 #endif
 
 #ifdef _WIN32
-#define RAVEN_PHASE0_EXPORT __declspec(dllexport)
+#define CORVUS_PHASE0_EXPORT __declspec(dllexport)
 #else
-#define RAVEN_PHASE0_EXPORT
+#define CORVUS_PHASE0_EXPORT
 #endif
 
-extern "C" RAVEN_PHASE0_EXPORT std::uint32_t raven_phase0_rotate(std::uint32_t value) noexcept {
+extern "C" CORVUS_PHASE0_EXPORT std::uint32_t corvus_phase0_rotate(std::uint32_t value) noexcept {
     return std::rotl(value, 8);
 }
 
-extern "C" RAVEN_PHASE0_EXPORT std::uint32_t raven_phase0_standard() noexcept {
+extern "C" CORVUS_PHASE0_EXPORT std::uint32_t corvus_phase0_standard() noexcept {
     return static_cast<std::uint32_t>(cpp_standard);
 }
 
-extern "C" RAVEN_PHASE0_EXPORT std::uint32_t raven_phase0_simd_available() noexcept {
+extern "C" CORVUS_PHASE0_EXPORT std::uint32_t corvus_phase0_simd_available() noexcept {
 #if defined(__cpp_lib_simd)
     return 1;
 #else

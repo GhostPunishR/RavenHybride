@@ -8,7 +8,7 @@
 #include <numeric>
 #include <span>
 
-namespace ravenhybride::cgb {
+namespace corvuscore::cgb {
 
 class StereoSampler {
 public:
@@ -140,4 +140,4 @@ private:
     FilteredStereoLevel sum_{};
 };
 
-} // namespace ravenhybride::cgb
+} // namespace corvuscore::cgb
