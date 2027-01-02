@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string_view>
+#include <vector>
 
 using namespace corvuscore::cgb;
 
@@ -49,9 +50,58 @@ void palette_registers() {
     bus.write_mcycle(0xff68, 1);
     check(bus.peek(0xff69) == 0x7c, "RGB555 octet haut");
 }
+void native_monochrome_writes(bool doubled) {
+    const std::array<std::uint8_t, Bus::rom_size> rom{};
+    InterruptController irq_a, irq_b;
+    Bus a(rom, irq_a, Cartridge::ImageKind::synthetic);
+    Bus b(rom, irq_b, Cartridge::ImageKind::synthetic);
+    for (auto* bus : {&a, &b}) {
+        if (doubled) {
+            bus->write_mcycle(0xff4d, 1);
+            check(bus->begin_stop(), "Préparation double vitesse");
+            for (unsigned i = 0; i < 2050; ++i) bus->advance_speed_switch();
+            check(bus->double_speed(), "Double vitesse");
+        }
+        bus->write_mcycle(0xff68, 0x80);
+        bus->write_mcycle(0xff69, 0x1f);
+        bus->write_mcycle(0xff69, 0x00);
+        bus->write_mcycle(0xff6a, 0x82);
+        bus->write_mcycle(0xff6b, 0xe0);
+        bus->write_mcycle(0xff6b, 0x03);
+    }
+    const auto writes = [&] {
+        const auto dots = a.dots();
+        const auto cycles = a.mcycles();
+        for (const auto address : std::array<std::uint16_t, 3>{0xff47, 0xff48, 0xff49}) {
+            a.write_mcycle(address, 0xe4);
+            b.idle_mcycle();
+        }
+        check(a.dots() - dots == (doubled ? 6u : 12u) && a.mcycles() - cycles == 3,
+              "Écritures monochromes cadencées");
+        std::vector<std::uint8_t> sa(a.snapshot_size()), sb(b.snapshot_size());
+        check(a.export_state(sa) && b.export_state(sb) && sa == sb,
+              "Aucun effet sur l'état CGB natif, palettes et rendu inclus");
+    };
+    writes(); // LCD éteint.
+    a.write_mcycle(0xff40, 0x91); b.write_mcycle(0xff40, 0x91);
+    check((a.peek(0xff41) & 3) == 2, "Mode 2 attendu");
+    writes();
+    for (unsigned i = 0; i < 40 && (a.peek(0xff41) & 3) == 2; ++i) {
+        a.idle_mcycle(); b.idle_mcycle();
+    }
+    check((a.peek(0xff41) & 3) == 3, "Mode 3 attendu");
+    writes();
+    for (unsigned i = 0; i < 228 && (a.peek(0xff41) & 3) != 0; ++i) {
+        a.idle_mcycle(); b.idle_mcycle();
+    }
+    check((a.peek(0xff41) & 3) == 0, "HBlank attendu");
+    writes();
+}
 } // namespace
 
 int main() {
     palette_registers();
+    native_monochrome_writes(false);
+    native_monochrome_writes(true);
     std::cout << "CGB: palettes BG/OBJ, index, auto-incrément et RGB555 OK\n";
 }
